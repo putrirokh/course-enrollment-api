@@ -1,0 +1,61 @@
+// Domain types - the vocabulary of the Course Enrollment API.
+//
+// These interfaces describe the shape of every entity the API works
+// with. Because everything is typed here, the compiler catches typos
+// like `capacitty` or `status: "publshed"` before the code ever runs.
+
+/** Union literal type: only these two exact strings are legal. */
+export type CourseStatus = "draft" | "published";
+
+export type EnrollmentStatus = "active" | "cancelled";
+
+export interface Course {
+  id: string;
+  title: string;
+  description: string;
+  /** Maximum number of ACTIVE enrollments (rule 4). */
+  capacity: number;
+  status: CourseStatus;
+  /** ISO 8601 timestamp string, e.g. "2026-12-09T10:00:00.000Z". */
+  createdAt: string;
+}
+
+export interface Student {
+  id: string;
+  name: string;
+  email: string;
+}
+
+export interface Enrollment {
+  id: string;
+  studentId: string;
+  courseId: string;
+  status: EnrollmentStatus;
+  createdAt: string;
+  /** null while the enrollment is active; set when cancelled. */
+  cancelledAt: string | null;
+}
+
+// ---- Input types --------------------------------------------------
+//
+// These describe what a CALLER must provide to create an entity.
+// The store fills in the rest (id, timestamps, initial status).
+// Omit<T, K> builds a new type from T with keys K removed;
+// Pick<T, K> keeps only keys K; Partial<T> makes every key optional.
+
+export type CourseInput = Omit<Course, "id" | "status" | "createdAt">;
+
+export type StudentInput = Omit<Student, "id">;
+
+export type EnrollmentInput = Pick<Enrollment, "studentId" | "courseId">;
+
+/** Fields a caller may change on an existing course. */
+export type CourseUpdates = Partial<
+  Pick<Course, "title" | "description" | "capacity" | "status">
+>;
+
+/** Optional filters for listing enrollments. */
+export interface EnrollmentFilter {
+  studentId?: string;
+  courseId?: string;
+}
