@@ -21,6 +21,11 @@ import type {
   CourseInput,
   CourseStatus,
   CourseUpdates,
+  Enrollment,
+  EnrollmentFilter,
+  EnrollmentInput,
+  Student,
+  StudentInput,
 } from "../types";
 
 const courses: Course[] = [];
@@ -77,4 +82,99 @@ export function deleteCourseById(id: string): boolean {
   }
   courses.splice(index, 1);
   return true;
+}
+
+// ---- Students ------------------------------------------------------
+
+const students: Student[] = [];
+
+export function createStudent(input: StudentInput): Student {
+  const student: Student = {
+    id: randomUUID(),
+    ...input,
+  };
+  students.push(student);
+  return student;
+}
+
+export function listStudents(): Student[] {
+  // A copy - callers can sort it, but cannot reorder OUR array.
+  return [...students];
+}
+
+export function findStudentById(id: string): Student | undefined {
+  return students.find((student) => student.id === id);
+}
+
+/** Case-insensitive lookup, used to block duplicate sign-up emails. */
+export function findStudentByEmail(email: string): Student | undefined {
+  return students.find(
+    (student) => student.email.toLowerCase() === email.toLowerCase(),
+  );
+}
+
+// ---- Enrollments -----------------------------------------------------
+
+const enrollments: Enrollment[] = [];
+
+/**
+ * Creates an ACTIVE enrollment. IMPORTANT: this function performs no
+ * business-rule checks - rules 2, 3 and 4 live in the enrollment
+ * service (Stage 4), which is the only code allowed to call this.
+ */
+export function createEnrollment(input: EnrollmentInput): Enrollment {
+  const enrollment: Enrollment = {
+    id: randomUUID(),
+    status: "active",
+    cancelledAt: null,
+    createdAt: new Date().toISOString(),
+    ...input,
+  };
+  enrollments.push(enrollment);
+  return enrollment;
+}
+
+export function findEnrollmentById(id: string): Enrollment | undefined {
+  return enrollments.find((enrollment) => enrollment.id === id);
+}
+
+/**
+ * Cancels an enrollment (rule 5: a cancelled seat frees up).
+ * Returns undefined if the id is unknown. Checking whether the
+ * enrollment was already cancelled is the service's job.
+ */
+export function cancelEnrollment(id: string): Enrollment | undefined {
+  const enrollment = findEnrollmentById(id);
+  if (!enrollment) {
+    return undefined;
+  }
+  enrollment.status = "cancelled";
+  enrollment.cancelledAt = new Date().toISOString();
+  return enrollment;
+}
+
+export function listEnrollments(filter?: EnrollmentFilter): Enrollment[] {
+  return enrollments.filter((enrollment) => {
+    if (filter?.studentId && enrollment.studentId !== filter.studentId) {
+      return false;
+    }
+    if (filter?.courseId && enrollment.courseId !== filter.courseId) {
+      return false;
+    }
+    return true;
+  });
+}
+
+/**
+ * The single source of truth for "how full is this course?".
+ * One helper, three business rules:
+ * - Rule 4: cannot enroll when count >= capacity
+ * - Rule 5: cancelled enrollments are NOT counted - their seat is free
+ * - Rule 6: a course with count > 0 cannot be deleted
+ */
+export function countActiveEnrollments(courseId: string): number {
+  return enrollments.filter(
+    (enrollment) =>
+      enrollment.courseId === courseId && enrollment.status === "active",
+  ).length;
 }
