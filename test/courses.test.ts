@@ -94,4 +94,85 @@ describe("courses endpoints", () => {
       expect(res.data.error).to.match(/status/i);
     });
   });
+
+  describe("GET /courses/:id", () => {
+    it("returns the requested course with 200", async () => {
+      const created = (
+        await ctx.api.post("/courses", { title: "Findable", capacity: 5 })
+      ).data;
+      const res = await ctx.api.get(`/courses/${created.id}`);
+      expect(res.status).to.equal(200);
+      expect(res.data.id).to.equal(created.id);
+      expect(res.data.title).to.equal("Findable");
+    });
+
+    it("returns 404 for an unknown id", async () => {
+      const res = await ctx.api.get("/courses/does-not-exist");
+      expect(res.status).to.equal(404);
+      expect(res.data.error).to.include("not found");
+    });
+  });
+
+  describe("PATCH /courses/:id", () => {
+    it("updates the title and returns 200", async () => {
+      const created = (
+        await ctx.api.post("/courses", { title: "Old title", capacity: 5 })
+      ).data;
+      const res = await ctx.api.patch(`/courses/${created.id}`, {
+        title: "New title",
+      });
+      expect(res.status).to.equal(200);
+      expect(res.data.title).to.equal("New title");
+      expect(res.data.capacity).to.equal(5); // untouched fields stay
+    });
+
+    it("publishes a course via status update", async () => {
+      const created = (
+        await ctx.api.post("/courses", { title: "To publish", capacity: 5 })
+      ).data;
+      const res = await ctx.api.patch(`/courses/${created.id}`, {
+        status: "published",
+      });
+      expect(res.status).to.equal(200);
+      expect(res.data.status).to.equal("published");
+    });
+
+    it("rejects an invalid status with 400", async () => {
+      const created = (
+        await ctx.api.post("/courses", { title: "T", capacity: 5 })
+      ).data;
+      const res = await ctx.api.patch(`/courses/${created.id}`, {
+        status: "archived",
+      });
+      expect(res.status).to.equal(400);
+    });
+
+    it("rejects an empty update with 400", async () => {
+      const created = (
+        await ctx.api.post("/courses", { title: "T", capacity: 5 })
+      ).data;
+      const res = await ctx.api.patch(`/courses/${created.id}`, {});
+      expect(res.status).to.equal(400);
+    });
+
+    it("returns 404 for an unknown id", async () => {
+      const res = await ctx.api.patch("/courses/nope", { title: "X" });
+      expect(res.status).to.equal(404);
+    });
+  });
+
+  describe("GET /courses?status=", () => {
+    it("filters by published status", async () => {
+      await ctx.api.post("/courses", { title: "Draft course", capacity: 5 });
+      const pub = (
+        await ctx.api.post("/courses", { title: "Published course", capacity: 5 })
+      ).data;
+      await ctx.api.patch(`/courses/${pub.id}`, { status: "published" });
+
+      const res = await ctx.api.get("/courses?status=published");
+      expect(res.status).to.equal(200);
+      expect(res.data).to.have.length(1);
+      expect(res.data[0].title).to.equal("Published course");
+    });
+  });
 });
