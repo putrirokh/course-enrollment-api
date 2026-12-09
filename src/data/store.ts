@@ -178,3 +178,14 @@ export function countActiveEnrollments(courseId: string): number {
       enrollment.courseId === courseId && enrollment.status === "active",
   ).length;
 }
+
+/**
+ * TEST-ONLY helper: wipes all data so every automated test starts
+ * from a clean, predictable state. Never call this from route or
+ * service code.
+ */
+export function resetStore(): void {
+  courses.length = 0;
+  students.length = 0;
+  enrollments.length = 0;
+}
