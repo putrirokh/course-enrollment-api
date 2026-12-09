@@ -6,7 +6,9 @@
 
 import { Router } from "express";
 
+import { listEnrollments } from "../data/store";
 import { HttpError } from "../errors";
+import type { EnrollmentFilter } from "../types";
 import { cancel, enroll } from "../services/enrollmentService";
 
 export const enrollmentsRouter = Router();
@@ -37,4 +39,19 @@ enrollmentsRouter.post("/", (req, res) => {
 enrollmentsRouter.post("/:id/cancel", (req, res) => {
   const enrollment = cancel(req.params.id);
   res.json(enrollment);
+});
+
+// Listing with optional filters. An empty result is a valid 200 with
+// [] - it answers the question, it is not an error.
+enrollmentsRouter.get("/", (req, res) => {
+  const filter: EnrollmentFilter = {};
+  // Express 5's simple query parser: values are strings or undefined.
+  const { studentId, courseId } = req.query;
+  if (typeof studentId === "string") {
+    filter.studentId = studentId;
+  }
+  if (typeof courseId === "string") {
+    filter.courseId = courseId;
+  }
+  res.json(listEnrollments(filter));
 });

@@ -6,7 +6,15 @@
 
 import { Router } from "express";
 
-import { countActiveEnrollments, createCourse, deleteCourseById, findCourseById, listCourses, updateCourse } from "../data/store";
+import {
+  countActiveEnrollments,
+  createCourse,
+  deleteCourseById,
+  findCourseById,
+  listCourses,
+  listEnrollments,
+  updateCourse,
+} from "../data/store";
 import { HttpError } from "../errors";
 import type { CourseInput, CourseStatus, CourseUpdates } from "../types";
 
@@ -109,6 +117,16 @@ coursesRouter.get("/:id", (req, res) => {
     throw new HttpError(404, `course ${req.params.id} not found`);
   }
   res.json(course);
+});
+
+// Who is enrolled in this course? (Both active and cancelled rows -
+// the status field tells clients which is which.)
+coursesRouter.get("/:id/enrollments", (req, res) => {
+  const course = findCourseById(req.params.id);
+  if (!course) {
+    throw new HttpError(404, `course ${req.params.id} not found`);
+  }
+  res.json(listEnrollments({ courseId: course.id }));
 });
 
 coursesRouter.patch("/:id", (req, res) => {
