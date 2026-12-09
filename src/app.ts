@@ -7,6 +7,7 @@
 
 import express from "express";
 
+import { errorHandler } from "./middleware/errorHandler";
 import { healthRouter } from "./routes/health";
 
 export const app = express();
@@ -17,3 +18,12 @@ app.use(express.json());
 
 // Routes.
 app.use("/health", healthRouter);
+
+// JSON response for anything that matched no route - instead of
+// Express's default HTML 404 page. Must come after ALL routes.
+app.use((_req, res) => {
+  res.status(404).json({ error: "not found" });
+});
+
+// Central error handler - must be registered LAST.
+app.use(errorHandler);
