@@ -2,5 +2,14 @@
   "name": "course-enrollment-api",
   "version": "0.0.0",
   "description": "Course enrollment REST API - portfolio project built with Node.js, Express and TypeScript",
-  "scripts": {}
+  "scripts": {},
+  "dependencies": {
+    "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
 }
