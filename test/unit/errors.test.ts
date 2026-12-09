@@ -53,4 +53,22 @@ describe("errorHandler middleware", () => {
     // The caller must never see internal error details.
     expect(JSON.stringify(res.body)).to.not.include("boom");
   });
+
+  it("answers 400 for malformed JSON bodies (body-parser errors)", () => {
+    const res = fakeResponse();
+    // body-parser throws a SyntaxError and attaches status: 400 -
+    // exactly what a malformed JSON request produces over HTTP.
+    const parseError = Object.assign(
+      new SyntaxError("Unexpected end of JSON input"),
+      { status: 400 },
+    );
+    errorHandler(
+      parseError,
+      {} as unknown as Request,
+      res as unknown as Response,
+      (() => {}) as unknown as NextFunction,
+    );
+    expect(res.statusCode).to.equal(400);
+    expect(res.body).to.deep.equal({ error: "invalid request body" });
+  });
 });
