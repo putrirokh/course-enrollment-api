@@ -6,9 +6,9 @@
 
 import { Router } from "express";
 
-import { createCourse, listCourses } from "../data/store";
+import { createCourse, findCourseById, listCourses, updateCourse } from "../data/store";
 import { HttpError } from "../errors";
-import type { CourseInput, CourseStatus } from "../types";
+import type { CourseInput, CourseStatus, CourseUpdates } from "../types";
 
 export const coursesRouter = Router();
 
@@ -56,4 +56,68 @@ coursesRouter.get("/", (req, res) => {
       ? listCourses()
       : listCourses(status as CourseStatus);
   res.json(courses);
+});
+
+/** Validates a partial update; only known fields pass, anything else is a 400. */
+function parseCourseUpdates(body: unknown): CourseUpdates {
+  if (typeof body !== "object" || body === null) {
+    throw new HttpError(400, "request body must be a JSON object");
+  }
+  const { title, description, capacity, status } = body as Record<string, unknown>;
+  const updates: CourseUpdates = {};
+
+  if (title !== undefined) {
+    if (typeof title !== "string" || title.trim() === "") {
+      throw new HttpError(400, "title must be a non-empty string");
+    }
+    updates.title = title.trim();
+  }
+  if (description !== undefined) {
+    if (typeof description !== "string") {
+      throw new HttpError(400, "description must be a string");
+    }
+    updates.description = description;
+  }
+  if (capacity !== undefined) {
+    if (
+      typeof capacity !== "number" ||
+      !Number.isInteger(capacity) ||
+      capacity <= 0
+    ) {
+      throw new HttpError(400, "capacity must be a positive integer");
+    }
+    updates.capacity = capacity;
+  }
+  if (status !== undefined) {
+    if (status !== "draft" && status !== "published") {
+      throw new HttpError(400, "status must be 'draft' or 'published'");
+    }
+    updates.status = status;
+  }
+  if (Object.keys(updates).length === 0) {
+    throw new HttpError(
+      400,
+      "no updatable fields provided (allowed: title, description, capacity, status)",
+    );
+  }
+  return updates;
+}
+
+coursesRouter.get("/:id", (req, res) => {
+  const course = findCourseById(req.params.id);
+  if (!course) {
+    throw new HttpError(404, `course ${req.params.id} not found`);
+  }
+  res.json(course);
+});
+
+coursesRouter.patch("/:id", (req, res) => {
+  const course = findCourseById(req.params.id);
+  if (!course) {
+    throw new HttpError(404, `course ${req.params.id} not found`);
+  }
+  const updates = parseCourseUpdates(req.body);
+  const updated = updateCourse(course.id, updates);
+  // We just found the course above, so `updated` cannot be undefined.
+  res.json(updated);
 });
