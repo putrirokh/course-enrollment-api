@@ -71,6 +71,44 @@ describe("courses endpoints", () => {
       const res = await ctx.api.post("/courses", { title: "Half seat", capacity: 2.5 });
       expect(res.status).to.equal(400);
     });
+
+    it("rejects a whitespace-only title with 400", async () => {
+      const res = await ctx.api.post("/courses", { title: "   ", capacity: 5 });
+      expect(res.status).to.equal(400);
+    });
+
+    it("rejects a non-string title with 400", async () => {
+      const res = await ctx.api.post("/courses", { title: 123, capacity: 5 });
+      expect(res.status).to.equal(400);
+    });
+
+    it("rejects a non-numeric capacity with 400", async () => {
+      const res = await ctx.api.post("/courses", { title: "T", capacity: "ten" });
+      expect(res.status).to.equal(400);
+    });
+
+    it("rejects a missing request body with 400", async () => {
+      const res = await ctx.api.post("/courses");
+      expect(res.status).to.equal(400);
+    });
+
+    it("answers 400 (not 500) for malformed JSON", async () => {
+      const res = await ctx.api.post("/courses", '{"title": broken', {
+        headers: { "Content-Type": "application/json" },
+      });
+      expect(res.status).to.equal(400);
+      expect(res.data.error).to.match(/invalid request body/i);
+    });
+
+    it("silently ignores unknown extra fields", async () => {
+      const res = await ctx.api.post("/courses", {
+        title: "Pinned behavior",
+        capacity: 5,
+        ownerId: "should-not-exist",
+      });
+      expect(res.status).to.equal(201);
+      expect(res.data).to.not.have.property("ownerId");
+    });
   });
 
   describe("GET /courses", () => {
@@ -160,6 +198,32 @@ describe("courses endpoints", () => {
       const res = await ctx.api.patch("/courses/nope", { title: "X" });
       expect(res.status).to.equal(404);
     });
+
+    it("updates the description with 200", async () => {
+      const created = (
+        await ctx.api.post("/courses", { title: "T", capacity: 5 })
+      ).data;
+      const res = await ctx.api.patch(`/courses/${created.id}`, {
+        description: "Fresh description",
+      });
+      expect(res.status).to.equal(200);
+      expect(res.data.description).to.equal("Fresh description");
+    });
+
+    it("updates several fields at once with 200", async () => {
+      const created = (
+        await ctx.api.post("/courses", { title: "T", capacity: 5 })
+      ).data;
+      const res = await ctx.api.patch(`/courses/${created.id}`, {
+        title: "Renamed",
+        capacity: 12,
+        status: "published",
+      });
+      expect(res.status).to.equal(200);
+      expect(res.data.title).to.equal("Renamed");
+      expect(res.data.capacity).to.equal(12);
+      expect(res.data.status).to.equal("published");
+    });
   });
 
   describe("GET /courses?status=", () => {
@@ -212,6 +276,19 @@ describe("courses endpoints", () => {
       // The course must still exist.
       const check = await ctx.api.get(`/courses/${created.id}`);
       expect(check.status).to.equal(200);
+    });
+  });
+
+  describe("unknown routes", () => {
+    it("answers JSON 404 for unmounted paths", async () => {
+      const res = await ctx.api.get("/nope");
+      expect(res.status).to.equal(404);
+      expect(res.data).to.deep.equal({ error: "not found" });
+    });
+
+    it("answers JSON 404 for unsupported methods on known paths", async () => {
+      const res = await ctx.api.put("/courses");
+      expect(res.status).to.equal(404);
     });
   });
 });
