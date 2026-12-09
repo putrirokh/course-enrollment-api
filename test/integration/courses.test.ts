@@ -8,13 +8,13 @@
 
 import { expect } from "chai";
 
-import { createEnrollment } from "../src/data/store";
+import { createEnrollment } from "../../src/data/store";
 import {
   resetStore,
   startTestServer,
   stopTestServer,
   type TestContext,
-} from "./helpers";
+} from "../helpers";
 
 describe("courses endpoints", () => {
   let ctx: TestContext;

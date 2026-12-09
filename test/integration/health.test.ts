@@ -7,7 +7,7 @@ import {
   startTestServer,
   stopTestServer,
   type TestContext,
-} from "./helpers";
+} from "../helpers";
 
 describe("GET /health", () => {
   let ctx: TestContext;

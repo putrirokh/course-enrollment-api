@@ -1,5 +1,5 @@
 {
   "require": ["tsx/cjs"],
-  "spec": "test/**/*.test.ts",
+  "spec": ["test/unit/**/*.test.ts", "test/integration/**/*.test.ts"],
   "extension": ["ts"]
 }

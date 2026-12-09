@@ -8,8 +8,8 @@
 import { expect } from "chai";
 import type { NextFunction, Request, Response } from "express";
 
-import { HttpError } from "../src/errors";
-import { errorHandler } from "../src/middleware/errorHandler";
+import { HttpError } from "../../src/errors";
+import { errorHandler } from "../../src/middleware/errorHandler";
 
 /** Minimal stand-in for Express's Response object. */
 function fakeResponse() {
