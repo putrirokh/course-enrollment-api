@@ -7,4 +7,9 @@
 // In Stage 3 this file becomes the real thing: it will import the
 // Express app from src/app.ts and start listening on a port.
 
+import { seed } from "./data/seed";
+
+// Fill the store with a little development data.
+seed();
+
 console.log("Course Enrollment API - server stub running");
