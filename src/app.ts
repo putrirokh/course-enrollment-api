@@ -9,6 +9,7 @@ import express from "express";
 
 import { errorHandler } from "./middleware/errorHandler";
 import { coursesRouter } from "./routes/courses";
+import { enrollmentsRouter } from "./routes/enrollments";
 import { healthRouter } from "./routes/health";
 import { studentsRouter } from "./routes/students";
 
@@ -22,6 +23,7 @@ app.use(express.json());
 app.use("/health", healthRouter);
 app.use("/courses", coursesRouter);
 app.use("/students", studentsRouter);
+app.use("/enrollments", enrollmentsRouter);
 
 // JSON response for anything that matched no route - instead of
 // Express's default HTML 404 page. Must come after ALL routes.

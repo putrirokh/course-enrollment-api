@@ -1,0 +1,33 @@
+// Enrollment endpoints.
+//
+// All rule enforcement lives in the enrollment service - this file
+// only parses the request, calls the service, and maps the answer
+// to HTTP. Notice how thin these handlers are; that is the point.
+
+import { Router } from "express";
+
+import { HttpError } from "../errors";
+import { enroll } from "../services/enrollmentService";
+
+export const enrollmentsRouter = Router();
+
+enrollmentsRouter.post("/", (req, res) => {
+  if (typeof req.body !== "object" || req.body === null) {
+    throw new HttpError(400, "request body must be a JSON object");
+  }
+  const { studentId, courseId } = req.body as Record<string, unknown>;
+  if (typeof studentId !== "string" || studentId === "") {
+    throw new HttpError(
+      400,
+      "studentId is required and must be a non-empty string",
+    );
+  }
+  if (typeof courseId !== "string" || courseId === "") {
+    throw new HttpError(
+      400,
+      "courseId is required and must be a non-empty string",
+    );
+  }
+  const enrollment = enroll(studentId, courseId);
+  res.status(201).json(enrollment);
+});
