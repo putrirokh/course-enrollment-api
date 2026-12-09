@@ -7,7 +7,7 @@
 import { Router } from "express";
 
 import { HttpError } from "../errors";
-import { enroll } from "../services/enrollmentService";
+import { cancel, enroll } from "../services/enrollmentService";
 
 export const enrollmentsRouter = Router();
 
@@ -30,4 +30,11 @@ enrollmentsRouter.post("/", (req, res) => {
   }
   const enrollment = enroll(studentId, courseId);
   res.status(201).json(enrollment);
+});
+
+// POST (not DELETE) on purpose: cancelling keeps the enrollment in
+// history with status "cancelled" - nothing is erased.
+enrollmentsRouter.post("/:id/cancel", (req, res) => {
+  const enrollment = cancel(req.params.id);
+  res.json(enrollment);
 });

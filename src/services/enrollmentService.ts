@@ -10,9 +10,11 @@
 // touches the enrollment store directly.
 
 import {
+  cancelEnrollment,
   countActiveEnrollments,
   createEnrollment,
   findCourseById,
+  findEnrollmentById,
   findStudentById,
   listEnrollments,
 } from "../data/store";
@@ -64,4 +66,26 @@ export function enroll(studentId: string, courseId: string): Enrollment {
   }
 
   return createEnrollment({ studentId, courseId });
+}
+
+/**
+ * Cancel an enrollment (rule 5: the seat frees up). Cancellation is
+ * a one-way street: active -> cancelled, never backwards. To come
+ * back, the student enrolls again (a NEW active enrollment).
+ */
+export function cancel(id: string): Enrollment {
+  const enrollment = findEnrollmentById(id);
+  if (!enrollment) {
+    throw new HttpError(404, `enrollment ${id} not found`);
+  }
+  if (enrollment.status === "cancelled") {
+    throw new HttpError(409, "enrollment is already cancelled");
+  }
+  const cancelled = cancelEnrollment(id);
+  if (!cancelled) {
+    // Unreachable (we found it above), but keeps the types honest
+    // without a non-null assertion.
+    throw new HttpError(404, `enrollment ${id} not found`);
+  }
+  return cancelled;
 }
