@@ -3,7 +3,9 @@
   "version": "0.0.0",
   "description": "Course enrollment REST API - portfolio project built with Node.js, Express and TypeScript",
   "scripts": {
-    "build": "tsc"
+    "build": "tsc",
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/server.js"
   },
   "dependencies": {
     "express": "^5.3.0"
