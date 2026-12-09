@@ -6,7 +6,7 @@
 
 import { Router } from "express";
 
-import { createCourse, findCourseById, listCourses, updateCourse } from "../data/store";
+import { countActiveEnrollments, createCourse, deleteCourseById, findCourseById, listCourses, updateCourse } from "../data/store";
 import { HttpError } from "../errors";
 import type { CourseInput, CourseStatus, CourseUpdates } from "../types";
 
@@ -120,4 +120,22 @@ coursesRouter.patch("/:id", (req, res) => {
   const updated = updateCourse(course.id, updates);
   // We just found the course above, so `updated` cannot be undefined.
   res.json(updated);
+});
+
+coursesRouter.delete("/:id", (req, res) => {
+  const course = findCourseById(req.params.id);
+  if (!course) {
+    throw new HttpError(404, `course ${req.params.id} not found`);
+  }
+  // Rule 6: a course with active enrollments cannot be deleted.
+  const active = countActiveEnrollments(course.id);
+  if (active > 0) {
+    throw new HttpError(
+      409,
+      `course has ${active} active enrollment(s) and cannot be deleted`,
+    );
+  }
+  deleteCourseById(course.id);
+  // 204 = success with NO response body. Nothing to say, so say nothing.
+  res.status(204).send();
 });
