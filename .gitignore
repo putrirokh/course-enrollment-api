@@ -1,0 +1,11 @@
+# Dependencies - recreated from package.json with "npm install"
+node_modules/
+
+# Build output - compiled JavaScript, regenerated with "npm run build"
+dist/
+
+# Secrets and local settings - never commit these
+.env
+
+# Logs
+*.log
