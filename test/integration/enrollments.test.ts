@@ -140,4 +140,71 @@ describe("enrollments endpoints", () => {
       expect(res.data.error).to.match(/full capacity/);
     });
   });
+
+  describe("POST /enrollments/:id/cancel", () => {
+    it("cancels an enrollment and returns it with 200", async () => {
+      const course = await createPublishedCourse();
+      const student = await createStudent("Aditi", "aditi@example.com");
+      const enrollment = (
+        await ctx.api.post("/enrollments", {
+          studentId: student.id,
+          courseId: course.id,
+        })
+      ).data;
+
+      const res = await ctx.api.post(`/enrollments/${enrollment.id}/cancel`);
+      expect(res.status).to.equal(200);
+      expect(res.data.status).to.equal("cancelled");
+      expect(res.data.cancelledAt).to.match(/^\d{4}-\d{2}-\d{2}T/);
+    });
+
+    it("returns 404 for an unknown enrollment", async () => {
+      const res = await ctx.api.post("/enrollments/no-such-id/cancel");
+      expect(res.status).to.equal(404);
+    });
+
+    it("rejects cancelling twice with 409", async () => {
+      const course = await createPublishedCourse();
+      const student = await createStudent("Aditi", "aditi@example.com");
+      const enrollment = (
+        await ctx.api.post("/enrollments", {
+          studentId: student.id,
+          courseId: course.id,
+        })
+      ).data;
+      await ctx.api.post(`/enrollments/${enrollment.id}/cancel`);
+
+      const res = await ctx.api.post(`/enrollments/${enrollment.id}/cancel`);
+      expect(res.status).to.equal(409);
+      expect(res.data.error).to.match(/already cancelled/);
+    });
+
+    it("frees the seat: cancel, then re-enroll succeeds (rule 5)", async () => {
+      const course = await createPublishedCourse(1); // one seat
+      const first = await createStudent("Aditi", "aditi@example.com");
+      const second = await createStudent("Ben", "ben@example.com");
+      const firstEnrollment = (
+        await ctx.api.post("/enrollments", {
+          studentId: first.id,
+          courseId: course.id,
+        })
+      ).data;
+
+      // Seat full: second student is rejected...
+      const blocked = await ctx.api.post("/enrollments", {
+        studentId: second.id,
+        courseId: course.id,
+      });
+      expect(blocked.status).to.equal(409);
+
+      // ...but after cancellation the seat is free again.
+      await ctx.api.post(`/enrollments/${firstEnrollment.id}/cancel`);
+      const reEnrolled = await ctx.api.post("/enrollments", {
+        studentId: second.id,
+        courseId: course.id,
+      });
+      expect(reEnrolled.status).to.equal(201);
+      expect(reEnrolled.data.status).to.equal("active");
+    });
+  });
 });

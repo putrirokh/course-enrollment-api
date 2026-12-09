@@ -15,7 +15,7 @@ import {
   updateCourse,
 } from "../../src/data/store";
 import { HttpError } from "../../src/errors";
-import { enroll } from "../../src/services/enrollmentService";
+import { cancel, enroll } from "../../src/services/enrollmentService";
 
 /** Asserts fn() throws exactly an HttpError with this status + message. */
 function expectEnrollmentError(
@@ -115,5 +115,60 @@ describe("enrollment service (unit)", () => {
       409,
       /full capacity/,
     );
+  });
+
+  describe("cancel", () => {
+    it("cancels an active enrollment and stamps cancelledAt", () => {
+      const course = publishedCourse();
+      const student = createStudent({ name: "Aditi", email: "aditi@example.com" });
+      const enrollment = enroll(student.id, course.id);
+
+      const cancelled = cancel(enrollment.id);
+
+      expect(cancelled.status).to.equal("cancelled");
+      expect(cancelled.cancelledAt).to.match(/^\d{4}-\d{2}-\d{2}T/);
+      // Rule 5: the seat is free again.
+      expect(countActiveEnrollments(course.id)).to.equal(0);
+    });
+
+    it("throws 404 for an unknown enrollment", () => {
+      expectEnrollmentError(
+        () => cancel("no-such-enrollment"),
+        404,
+        /enrollment .* not found/,
+      );
+    });
+
+    it("throws 409 when cancelling an already-cancelled enrollment", () => {
+      const course = publishedCourse();
+      const student = createStudent({ name: "Aditi", email: "aditi@example.com" });
+      const enrollment = enroll(student.id, course.id);
+      cancel(enrollment.id);
+
+      expectEnrollmentError(
+        () => cancel(enrollment.id),
+        409,
+        /already cancelled/,
+      );
+    });
+
+    it("frees the seat: after cancelling, another student can enroll", () => {
+      const course = publishedCourse(1); // one seat
+      const first = createStudent({ name: "Aditi", email: "aditi@example.com" });
+      const second = createStudent({ name: "Ben", email: "ben@example.com" });
+
+      const firstEnrollment = enroll(first.id, course.id);
+      expectEnrollmentError(
+        () => enroll(second.id, course.id),
+        409,
+        /full capacity/,
+      );
+
+      cancel(firstEnrollment.id); // seat freed
+
+      const secondEnrollment = enroll(second.id, course.id);
+      expect(secondEnrollment.status).to.equal("active");
+      expect(countActiveEnrollments(course.id)).to.equal(1);
+    });
   });
 });
