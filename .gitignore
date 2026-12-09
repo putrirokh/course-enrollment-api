@@ -9,3 +9,6 @@ dist/
 
 # Logs
 *.log
+
+# Generated test reports - recreated with "npm run test:report"
+mochawesome-report/
