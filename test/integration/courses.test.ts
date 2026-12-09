@@ -291,4 +291,42 @@ describe("courses endpoints", () => {
       expect(res.status).to.equal(404);
     });
   });
+
+  describe("GET /courses/:id/enrollments", () => {
+    it("lists the enrollments of a course", async () => {
+      const course = (
+        await ctx.api.post("/courses", { title: "Roster target", capacity: 10 })
+      ).data;
+      await ctx.api.patch(`/courses/${course.id}`, { status: "published" });
+      const aditi = (
+        await ctx.api.post("/students", { name: "Aditi", email: "aditi@example.com" })
+      ).data;
+      const ben = (
+        await ctx.api.post("/students", { name: "Ben", email: "ben@example.com" })
+      ).data;
+      await ctx.api.post("/enrollments", { studentId: aditi.id, courseId: course.id });
+      await ctx.api.post("/enrollments", { studentId: ben.id, courseId: course.id });
+
+      const res = await ctx.api.get(`/courses/${course.id}/enrollments`);
+      expect(res.status).to.equal(200);
+      expect(res.data).to.have.length(2);
+      expect(
+        res.data.every((e: { courseId: string }) => e.courseId === course.id),
+      ).to.be.true;
+    });
+
+    it("returns [] for a course with no enrollments", async () => {
+      const course = (
+        await ctx.api.post("/courses", { title: "Lonely", capacity: 10 })
+      ).data;
+      const res = await ctx.api.get(`/courses/${course.id}/enrollments`);
+      expect(res.status).to.equal(200);
+      expect(res.data).to.deep.equal([]);
+    });
+
+    it("returns 404 for an unknown course", async () => {
+      const res = await ctx.api.get("/courses/nope/enrollments");
+      expect(res.status).to.equal(404);
+    });
+  });
 });

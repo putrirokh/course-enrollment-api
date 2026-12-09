@@ -207,4 +207,61 @@ describe("enrollments endpoints", () => {
       expect(reEnrolled.data.status).to.equal("active");
     });
   });
+
+  describe("GET /enrollments", () => {
+    /** Creates a published course + two students + two enrollments. */
+    async function arrangeTwoEnrollments() {
+      const course = await createPublishedCourse();
+      const aditi = await createStudent("Aditi", "aditi@example.com");
+      const ben = await createStudent("Ben", "ben@example.com");
+      await ctx.api.post("/enrollments", {
+        studentId: aditi.id,
+        courseId: course.id,
+      });
+      await ctx.api.post("/enrollments", {
+        studentId: ben.id,
+        courseId: course.id,
+      });
+      return { course, aditi, ben };
+    }
+
+    it("lists all enrollments with no filter", async () => {
+      await arrangeTwoEnrollments();
+      const res = await ctx.api.get("/enrollments");
+      expect(res.status).to.equal(200);
+      expect(res.data).to.have.length(2);
+    });
+
+    it("filters by studentId", async () => {
+      const { aditi } = await arrangeTwoEnrollments();
+      const res = await ctx.api.get(`/enrollments?studentId=${aditi.id}`);
+      expect(res.status).to.equal(200);
+      expect(res.data).to.have.length(1);
+      expect(res.data[0].studentId).to.equal(aditi.id);
+    });
+
+    it("filters by courseId", async () => {
+      const { course } = await arrangeTwoEnrollments();
+      const res = await ctx.api.get(`/enrollments?courseId=${course.id}`);
+      expect(res.status).to.equal(200);
+      expect(res.data).to.have.length(2);
+      expect(res.data.every((e: { courseId: string }) => e.courseId === course.id)).to.be.true;
+    });
+
+    it("combines both filters", async () => {
+      const { course, ben } = await arrangeTwoEnrollments();
+      const res = await ctx.api.get(
+        `/enrollments?studentId=${ben.id}&courseId=${course.id}`,
+      );
+      expect(res.status).to.equal(200);
+      expect(res.data).to.have.length(1);
+    });
+
+    it("returns [] (not 404) for a filter matching nothing", async () => {
+      await arrangeTwoEnrollments();
+      const res = await ctx.api.get("/enrollments?studentId=nobody");
+      expect(res.status).to.equal(200);
+      expect(res.data).to.deep.equal([]);
+    });
+  });
 });
