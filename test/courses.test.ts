@@ -8,6 +8,7 @@
 
 import { expect } from "chai";
 
+import { createEnrollment } from "../src/data/store";
 import {
   resetStore,
   startTestServer,
@@ -173,6 +174,44 @@ describe("courses endpoints", () => {
       expect(res.status).to.equal(200);
       expect(res.data).to.have.length(1);
       expect(res.data[0].title).to.equal("Published course");
+    });
+  });
+
+  describe("DELETE /courses/:id", () => {
+    it("deletes an empty course and returns 204", async () => {
+      const created = (
+        await ctx.api.post("/courses", { title: "Deletable", capacity: 5 })
+      ).data;
+      const res = await ctx.api.delete(`/courses/${created.id}`);
+      expect(res.status).to.equal(204);
+      expect(res.data).to.equal(""); // no body on 204
+
+      const check = await ctx.api.get(`/courses/${created.id}`);
+      expect(check.status).to.equal(404); // really gone
+    });
+
+    it("returns 404 for an unknown id", async () => {
+      const res = await ctx.api.delete("/courses/nope");
+      expect(res.status).to.equal(404);
+    });
+
+    it("blocks deleting a course with active enrollments (rule 6)", async () => {
+      const created = (
+        await ctx.api.post("/courses", { title: "Has students", capacity: 5 })
+      ).data;
+      // Arrange via the store directly: the enrollment endpoint does
+      // not exist yet (Stage 4). The store records the enrollment
+      // without checking whether the student exists - validation is
+      // the service's job later.
+      createEnrollment({ studentId: "student-1", courseId: created.id });
+
+      const res = await ctx.api.delete(`/courses/${created.id}`);
+      expect(res.status).to.equal(409);
+      expect(res.data.error).to.match(/active enrollment/i);
+
+      // The course must still exist.
+      const check = await ctx.api.get(`/courses/${created.id}`);
+      expect(check.status).to.equal(200);
     });
   });
 });
