@@ -88,3 +88,30 @@ export interface EnrollmentFilter {
   studentId?: string;
   courseId?: string;
 }
+
+// ---- Pagination (v2) ------------------------------------------------
+
+/** A validated limit/offset pair for one list request. */
+export interface PageRequest {
+  /** Max rows on the page - parsePagination caps this at 100. */
+  limit: number;
+  /** How many rows to skip before the page starts. */
+  offset: number;
+}
+
+/** One page straight from the store: the slice plus the total match count. */
+export interface Page<T> {
+  data: T[];
+  total: number;
+}
+
+/** The API response envelope for list endpoints: the page plus navigation info. */
+export interface Paginated<T> {
+  data: T[];
+  pagination: {
+    /** Count of EVERYTHING matching the filters - not just this page. */
+    total: number;
+    limit: number;
+    offset: number;
+  };
+}
