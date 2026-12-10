@@ -44,6 +44,12 @@ npm run test:report  # all tests + HTML report -> mochawesome-report/mochawesome
 npm run typecheck    # type-check src AND test code
 ```
 
+**Database (new in v2):** storage moves to SQLite (`src/data/db.ts`). The server
+opens the file `courses-api.sqlite3` in the project root (git-ignored) - set the
+`DB_PATH` environment variable to choose a different location. Automated tests
+always run against a throwaway in-memory database, so `npm test` never touches
+real data.
+
 Try it (PowerShell, while the server runs):
 
 ```powershell
@@ -96,6 +102,7 @@ src/
 ├── middleware/
 │   └── errorHandler.ts        # central handler: HttpError -> status+JSON, bugs -> 500
 ├── data/
+│   ├── db.ts                  # SQLite connection + schema (new in v2)
 │   ├── store.ts               # in-memory data layer (arrays + functions)
 │   └── seed.ts                # development seed data
 ├── routes/

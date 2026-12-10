@@ -12,3 +12,8 @@ dist/
 
 # Generated test reports - recreated with "npm run test:report"
 mochawesome-report/
+
+# SQLite database - your local data, never committed. The pattern
+# also covers the -journal/-wal side files SQLite creates while
+# writing.
+*.sqlite3*
