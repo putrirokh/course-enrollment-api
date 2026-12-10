@@ -95,5 +95,20 @@ function createTables(db: DatabaseSync): void {
       createdAt   TEXT NOT NULL,
       cancelledAt TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS users (
+      id           TEXT PRIMARY KEY,
+      name         TEXT NOT NULL,
+      email        TEXT NOT NULL UNIQUE,
+      passwordHash TEXT NOT NULL,
+      role         TEXT NOT NULL CHECK (role IN ('admin', 'student')),
+      createdAt    TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      token     TEXT PRIMARY KEY,
+      userId    TEXT NOT NULL REFERENCES users(id),
+      createdAt TEXT NOT NULL
+    );
   `);
 }

@@ -36,6 +36,33 @@ export interface Enrollment {
   cancelledAt: string | null;
 }
 
+// ---- Users & sessions (v2 auth) -------------------------------------
+
+export type UserRole = "admin" | "student";
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  /**
+   * scrypt hash of the password, stored as "salt:hash" hex. NEVER
+   * sent to clients - the API speaks PublicUser, defined below.
+   */
+  passwordHash: string;
+  role: UserRole;
+  createdAt: string;
+}
+
+export interface Session {
+  /** 64-char crypto-random hex string; the client's bearer token. */
+  token: string;
+  userId: string;
+  createdAt: string;
+}
+
+/** The client-safe shape of a user: everything except the hash. */
+export type PublicUser = Omit<User, "passwordHash">;
+
 // ---- Input types --------------------------------------------------
 //
 // These describe what a CALLER must provide to create an entity.
@@ -48,6 +75,8 @@ export type CourseInput = Omit<Course, "id" | "status" | "createdAt">;
 export type StudentInput = Omit<Student, "id">;
 
 export type EnrollmentInput = Pick<Enrollment, "studentId" | "courseId">;
+
+export type UserInput = Omit<User, "id" | "createdAt">;
 
 /** Fields a caller may change on an existing course. */
 export type CourseUpdates = Partial<

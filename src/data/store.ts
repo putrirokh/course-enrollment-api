@@ -13,7 +13,7 @@
 // - enrollments: SQLite
 // The in-memory arrays are gone - every entity now survives restarts.
 
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 import { getDb } from "./db";
 
@@ -25,8 +25,11 @@ import type {
   Enrollment,
   EnrollmentFilter,
   EnrollmentInput,
+  Session,
   Student,
   StudentInput,
+  User,
+  UserInput,
 } from "../types";
 
 // ---- Courses -------------------------------------------------------
@@ -192,6 +195,89 @@ export function findStudentByEmail(email: string): Student | undefined {
   return row === undefined ? undefined : toStudent(row);
 }
 
+// ---- Users & sessions (v2 auth) -------------------------------------
+//
+// User accounts and their login sessions. The same rule as everywhere
+// else applies: business decisions (who may log in, what a role may
+// do) belong to the service - the store just stores.
+
+export function createUser(input: UserInput): User {
+  const user: User = {
+    id: randomUUID(),
+    createdAt: new Date().toISOString(),
+    ...input,
+  };
+  getDb()
+    .prepare(
+      `INSERT INTO users (id, name, email, passwordHash, role, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      user.id,
+      user.name,
+      user.email,
+      user.passwordHash,
+      user.role,
+      user.createdAt,
+    );
+  return user;
+}
+
+export function findUserById(id: string): User | undefined {
+  const row = getDb().prepare("SELECT * FROM users WHERE id = ?").get(id);
+  return row === undefined ? undefined : (row as unknown as User);
+}
+
+/** Case-insensitive lookup, like students: "Ben@x.com" = "ben@x.com". */
+export function findUserByEmail(email: string): User | undefined {
+  const row = getDb()
+    .prepare("SELECT * FROM users WHERE lower(email) = lower(?)")
+    .get(email);
+  return row === undefined ? undefined : (row as unknown as User);
+}
+
+/**
+ * Creates a login session for a user and returns it, including the
+ * fresh bearer token. The token is 32 crypto-random bytes as hex:
+ * nobody can guess or sequence it.
+ */
+export function createSession(userId: string): Session {
+  const session: Session = {
+    token: randomBytes(32).toString("hex"),
+    userId,
+    createdAt: new Date().toISOString(),
+  };
+  getDb()
+    .prepare(
+      "INSERT INTO sessions (token, userId, createdAt) VALUES (?, ?, ?)",
+    )
+    .run(session.token, session.userId, session.createdAt);
+  return session;
+}
+
+/**
+ * Resolves a bearer token to its session AND the user behind it.
+ * Two queries instead of one SQL JOIN - clearer, and just as fast
+ * at this scale. A session without its user is impossible (foreign
+ * key), but the type keeps us honest.
+ */
+export function findSession(
+  token: string,
+): { session: Session; user: User } | undefined {
+  const row = getDb()
+    .prepare("SELECT * FROM sessions WHERE token = ?")
+    .get(token);
+  if (row === undefined) {
+    return undefined;
+  }
+  const session = row as unknown as Session;
+  const user = findUserById(session.userId);
+  if (!user) {
+    return undefined;
+  }
+  return { session, user };
+}
+
 // ---- Enrollments -----------------------------------------------------
 //
 // The last entity migrated to SQLite (v2, Task 5). With this, every
@@ -300,10 +386,9 @@ export function countActiveEnrollments(courseId: string): number {
  * service code.
  */
 export function resetStore(): void {
-  // Enrollments go FIRST: with foreign keys on, an enrollment row
-  // pointing at a deleted student/course is illegal, so children are
-  // always cleared before their parents.
+  // Children before parents (foreign keys): sessions reference
+  // users, enrollments reference students and courses.
   getDb().exec(
-    "DELETE FROM enrollments; DELETE FROM students; DELETE FROM courses;",
+    "DELETE FROM sessions; DELETE FROM enrollments; DELETE FROM students; DELETE FROM users; DELETE FROM courses;",
   );
 }

@@ -8,6 +8,7 @@
 import express from "express";
 
 import { errorHandler } from "./middleware/errorHandler";
+import { authRouter } from "./routes/auth";
 import { coursesRouter } from "./routes/courses";
 import { enrollmentsRouter } from "./routes/enrollments";
 import { healthRouter } from "./routes/health";
@@ -21,6 +22,7 @@ app.use(express.json());
 
 // Routes.
 app.use("/health", healthRouter);
+app.use("/auth", authRouter);
 app.use("/courses", coursesRouter);
 app.use("/students", studentsRouter);
 app.use("/enrollments", enrollmentsRouter);
