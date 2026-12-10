@@ -1,0 +1,51 @@
+# Continuous Integration (Task 1 of the v2 plan).
+#
+# GitHub runs this workflow on every push to main and on every pull
+# request that targets main. If type-checking or any test fails, the
+# run turns red and the repo owner gets an email - regressions are
+# caught within minutes, not days later.
+#
+# Why two Node versions? The README promises compatibility with
+# modern Node releases. 22 and 24 are the two Long-Term-Support (LTS)
+# lines, so testing both proves the project runs where most servers
+# actually deploy. The matrix below simply runs the same steps twice,
+# once per version.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+
+    steps:
+      # Download the repository code into the CI machine.
+      - uses: actions/checkout@v5
+
+      # Install the Node version from the matrix. "cache: npm" makes
+      # GitHub reuse the downloaded packages between runs, which
+      # usually saves most of the install time.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      # npm ci (not npm install): installs EXACTLY what
+      # package-lock.json records - same versions on every machine.
+      # Fails if the lockfile is out of sync with package.json.
+      - run: npm ci
+
+      # Catch type errors first - faster feedback than the test suite.
+      - run: npm run typecheck
+
+      # The full suite: unit + integration tests (.mocharc.json lists both).
+      - run: npm test
