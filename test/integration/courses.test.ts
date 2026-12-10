@@ -223,6 +223,70 @@ describe("courses endpoints", () => {
       expect(res.data.capacity).to.equal(12);
       expect(res.data.status).to.equal("published");
     });
+
+    // Rule 7 needs TWO active enrollments to test over HTTP: a 409
+    // requires a VALID capacity request (>= 1) that is still below
+    // the active count - impossible with only one enrollment.
+    async function courseWithTwoEnrollments(title: string) {
+      const created = (
+        await ctx.api.post("/courses", { title, capacity: 5 })
+      ).data;
+      await ctx.api.patch(`/courses/${created.id}`, { status: "published" });
+      const s1 = (
+        await ctx.api.post("/students", {
+          name: "Student One",
+          email: "rule7-a@example.com",
+        })
+      ).data;
+      const s2 = (
+        await ctx.api.post("/students", {
+          name: "Student Two",
+          email: "rule7-b@example.com",
+        })
+      ).data;
+      await ctx.api.post("/enrollments", {
+        studentId: s1.id,
+        courseId: created.id,
+      });
+      await ctx.api.post("/enrollments", {
+        studentId: s2.id,
+        courseId: created.id,
+      });
+      return created;
+    }
+
+    it("blocks lowering capacity below active enrollments (rule 7)", async () => {
+      const created = await courseWithTwoEnrollments("Rule 7 course");
+      const res = await ctx.api.patch(`/courses/${created.id}`, {
+        capacity: 1,
+      });
+      expect(res.status).to.equal(409);
+      expect(res.data.error).to.match(/2 active enrollment/);
+
+      // Nothing was applied: the stored capacity is still 5.
+      const check = await ctx.api.get(`/courses/${created.id}`);
+      expect(check.data.capacity).to.equal(5);
+    });
+
+    it("allows lowering capacity to exactly the active count (rule 7)", async () => {
+      const created = await courseWithTwoEnrollments("Rule 7 edge");
+      const res = await ctx.api.patch(`/courses/${created.id}`, {
+        capacity: 2,
+      });
+      expect(res.status).to.equal(200);
+      expect(res.data.capacity).to.equal(2);
+    });
+
+    it("allows changing capacity on a course with no enrollments", async () => {
+      const created = (
+        await ctx.api.post("/courses", { title: "Empty course", capacity: 3 })
+      ).data;
+      const res = await ctx.api.patch(`/courses/${created.id}`, {
+        capacity: 10,
+      });
+      expect(res.status).to.equal(200);
+      expect(res.data.capacity).to.equal(10);
+    });
   });
 
   describe("GET /courses?status=", () => {

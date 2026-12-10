@@ -13,9 +13,9 @@ import {
   findCourseById,
   listCourses,
   listEnrollments,
-  updateCourse,
 } from "../data/store";
 import { HttpError } from "../errors";
+import { updateCourse } from "../services/courseService";
 import type { CourseInput, CourseStatus, CourseUpdates } from "../types";
 
 export const coursesRouter = Router();
@@ -135,8 +135,10 @@ coursesRouter.patch("/:id", (req, res) => {
     throw new HttpError(404, `course ${req.params.id} not found`);
   }
   const updates = parseCourseUpdates(req.body);
+  // Goes through the course SERVICE now: rule 7 (capacity cannot
+  // drop below the active enrollment count) is enforced there, as a
+  // 409 before anything is written.
   const updated = updateCourse(course.id, updates);
-  // We just found the course above, so `updated` cannot be undefined.
   res.json(updated);
 });
 
