@@ -1,20 +1,25 @@
-// The in-memory data layer.
+// The data layer.
 //
-// Every piece of project data lives in plain arrays inside this
-// module. Nothing else in the codebase touches these arrays
-// directly - all reads and writes go through the exported functions
-// below. This "data layer" pattern buys us three things:
+// Routes and services never touch storage directly - every read and
+// write goes through the exported functions below. That one rule is
+// why v2's move from in-memory arrays to a real SQLite database is
+// a quiet, per-entity migration instead of a rewrite of everything:
+// swap the insides of a function, keep its signature, and no caller
+// can tell the difference.
 //
-// - Routes stay thin: they only translate HTTP <-> function calls.
-// - Business rules (Stage 4) ask the store questions instead of
-//   poking at arrays scattered around the codebase.
-// - Swapping to a real database later means rewriting THIS file only.
+// Migration status (v2):
+// - courses:     SQLite (see db.ts)
+// - students:    still an in-memory array (migrates in Task 4)
+// - enrollments: still an in-memory array (migrates in Task 5)
 //
-// Trade-off to know about: everything here disappears when the
-// process restarts. That is exactly what "in-memory storage" means,
-// and it is fine for version 1.
+// The arrays will disappear as each entity moves. Until then the two
+// storages coexist inside this file - temporarily, and on purpose:
+// each migration step stays small, and every step keeps all tests
+// green.
 
 import { randomUUID } from "node:crypto";
+
+import { getDb } from "./db";
 
 import type {
   Course,
@@ -28,7 +33,25 @@ import type {
   StudentInput,
 } from "../types";
 
-const courses: Course[] = [];
+// ---- Courses -------------------------------------------------------
+//
+// The first entity migrated to SQLite. These functions behave
+// EXACTLY like the array versions they replaced - same signatures,
+// same arguments, same return values - which is why no route,
+// service, or test needed to change. Callers cannot tell arrays
+// from SQL: the data-layer pattern paying off.
+
+/**
+ * SQLite returns rows as loose key-value bags (Record<string, ...>).
+ * Our column names deliberately match the TypeScript property names
+ * (see db.ts), so every row really is a Course - but the compiler
+ * cannot verify that across the SQL boundary. The double cast is the
+ * one spot where we tell TypeScript "trust us": single source of
+ * truth for the column list is the schema in db.ts.
+ */
+function toCourse(row: Record<string, unknown>): Course {
+  return row as unknown as Course;
+}
 
 export function createCourse(input: CourseInput): Course {
   const course: Course = {
@@ -39,49 +62,89 @@ export function createCourse(input: CourseInput): Course {
     createdAt: new Date().toISOString(),
     ...input,
   };
-  courses.push(course);
+  // A "prepared statement": the SQL text is fixed, and the values
+  // are passed separately - the driver inserts them safely, even if
+  // a value contained quotes or SQL keywords. NEVER build SQL by
+  // pasting values into the string with ${...}; that is how SQL
+  // injection happens.
+  getDb()
+    .prepare(
+      `INSERT INTO courses (id, title, description, capacity, status, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      course.id,
+      course.title,
+      course.description,
+      course.capacity,
+      course.status,
+      course.createdAt,
+    );
   return course;
 }
 
 /**
- * List courses, newest last. Pass a status to filter,
- * e.g. listCourses("published") for the catalog endpoint.
+ * List courses, newest last. "ORDER BY rowid" keeps the insertion
+ * order of v1's array (rowid is SQLite's automatic row number).
+ * Pass a status to filter, e.g. listCourses("published").
  */
 export function listCourses(status?: CourseStatus): Course[] {
-  return courses.filter(
-    (course) => status === undefined || course.status === status,
-  );
+  const rows =
+    status === undefined
+      ? getDb().prepare("SELECT * FROM courses ORDER BY rowid").all()
+      : getDb()
+          .prepare("SELECT * FROM courses WHERE status = ? ORDER BY rowid")
+          .all(status);
+  return rows.map(toCourse);
 }
 
 export function findCourseById(id: string): Course | undefined {
-  return courses.find((course) => course.id === id);
+  const row = getDb().prepare("SELECT * FROM courses WHERE id = ?").get(id);
+  // .get() returns undefined when no row matched - the same signal
+  // v1's array .find() gave, so callers need no changes.
+  return row === undefined ? undefined : toCourse(row);
 }
 
 /**
  * Apply partial updates. The caller decides WHICH fields may change;
  * the store just applies them. Returns undefined if no course has
- * this id.
+ * this id. The SET clause lists only the provided columns, so
+ * untouched fields keep their stored values - the SQL equivalent of
+ * v1's Object.assign.
  */
 export function updateCourse(
   id: string,
   updates: CourseUpdates,
 ): Course | undefined {
-  const course = findCourseById(id);
-  if (!course) {
-    return undefined;
+  const columns = Object.keys(updates) as Array<keyof CourseUpdates>;
+  if (columns.length > 0) {
+    // The column NAMES are safe to interpolate: they come from the
+    // keys of a typed object (the route's parser whitelists them),
+    // never from user input. The VALUES still go in as ? parameters.
+    const setClause = columns.map((column) => `${column} = ?`).join(", ");
+    // Object.keys only returns keys that are actually present, so
+    // the value cannot be undefined despite what Partial<T> allows.
+    const values = columns.map(
+      (column) => updates[column] as string | number,
+    );
+    const result = getDb()
+      .prepare(`UPDATE courses SET ${setClause} WHERE id = ?`)
+      .run(...values, id);
+    // .changes counts the rows the statement touched: 0 means no
+    // course has this id.
+    if (Number(result.changes) === 0) {
+      return undefined;
+    }
   }
-  Object.assign(course, updates);
-  return course;
+  // Re-read the stored row so callers see exactly what was saved
+  // (and get undefined for an unknown id).
+  return findCourseById(id);
 }
 
 /** Returns true if something was deleted, false if the id was unknown. */
 export function deleteCourseById(id: string): boolean {
-  const index = courses.findIndex((course) => course.id === id);
-  if (index === -1) {
-    return false;
-  }
-  courses.splice(index, 1);
-  return true;
+  const result = getDb().prepare("DELETE FROM courses WHERE id = ?").run(id);
+  return Number(result.changes) > 0;
 }
 
 // ---- Students ------------------------------------------------------
@@ -185,7 +248,9 @@ export function countActiveEnrollments(courseId: string): number {
  * service code.
  */
 export function resetStore(): void {
-  courses.length = 0;
+  // Courses live in SQLite; students and enrollments are still
+  // arrays until their migration tasks land.
+  getDb().exec("DELETE FROM courses;");
   students.length = 0;
   enrollments.length = 0;
 }

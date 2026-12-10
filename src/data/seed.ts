@@ -13,6 +13,16 @@ import {
 } from "./store";
 
 export function seed(): void {
+  // Seed only when the database is EMPTY. v1 could re-seed on every
+  // startup because its arrays were always empty after a restart.
+  // Now that courses live in SQLite and survive restarts, seeding
+  // unconditionally would insert a duplicate copy on every start -
+  // so existing data always wins.
+  if (listCourses().length > 0 || listStudents().length > 0) {
+    console.log("Database already has data - skipping seed.");
+    return;
+  }
+
   // Intro has plenty of seats; Advanced is deliberately small so
   // capacity rule (rule 4) is easy to hit during manual testing.
   createCourse({
