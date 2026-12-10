@@ -9,6 +9,7 @@ import {
   listStudents,
 } from "../data/store";
 import { HttpError } from "../errors";
+import { envelope, parsePagination } from "../utils/pagination";
 
 export const studentsRouter = Router();
 
@@ -49,6 +50,7 @@ studentsRouter.post("/", (req, res) => {
   res.status(201).json(student);
 });
 
-studentsRouter.get("/", (_req, res) => {
-  res.json(listStudents());
+studentsRouter.get("/", (req, res) => {
+  const page = parsePagination(req.query);
+  res.json(envelope(listStudents(page), page));
 });

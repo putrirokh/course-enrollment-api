@@ -16,7 +16,7 @@ import {
   findCourseById,
   findEnrollmentById,
   findStudentById,
-  listEnrollments,
+  hasActiveEnrollment,
 } from "../data/store";
 import { HttpError } from "../errors";
 import type { Enrollment } from "../types";
@@ -48,11 +48,11 @@ export function enroll(studentId: string, courseId: string): Enrollment {
     );
   }
 
-  // Rule 3: a CANCELLED enrollment does not block re-enrollment.
-  const alreadyActive = listEnrollments({ studentId, courseId }).some(
-    (enrollment) => enrollment.status === "active",
-  );
-  if (alreadyActive) {
+  // Rule 3: a CANCELLED enrollment does not block re-enrollment, so
+  // the question is exactly "is there an ACTIVE row for this pair?".
+  // Rule checks must see the whole truth - never a page of it -
+  // which is why the store answers with a dedicated boolean query.
+  if (hasActiveEnrollment(studentId, courseId)) {
     throw new HttpError(
       409,
       "student already has an active enrollment in this course",

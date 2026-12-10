@@ -18,6 +18,7 @@ import { HttpError } from "../errors";
 import { requireAdmin } from "../middleware/auth";
 import { updateCourse } from "../services/courseService";
 import type { CourseInput, CourseStatus, CourseUpdates } from "../types";
+import { envelope, parsePagination } from "../utils/pagination";
 
 export const coursesRouter = Router();
 
@@ -63,11 +64,15 @@ coursesRouter.get("/", (req, res) => {
   if (status !== undefined && status !== "draft" && status !== "published") {
     throw new HttpError(400, "status query must be 'draft' or 'published'");
   }
-  const courses =
-    status === undefined
-      ? listCourses()
-      : listCourses(status as CourseStatus);
-  res.json(courses);
+  // The paginated envelope (v2): { data, pagination }. This is a
+  // BREAKING change from v1, which returned a bare array - see the
+  // README's API reference for the new shape.
+  const page = parsePagination(req.query);
+  const result = listCourses(
+    status === undefined ? undefined : (status as CourseStatus),
+    page,
+  );
+  res.json(envelope(result, page));
 });
 
 /** Validates a partial update; only known fields pass, anything else is a 400. */
@@ -123,14 +128,17 @@ coursesRouter.get("/:id", (req, res) => {
   res.json(course);
 });
 
-// Who is enrolled in this course? (Both active and cancelled rows -
-// the status field tells clients which is which.)
+// Who is enrolled in this course? Paginated like every list. (Both
+// active and cancelled rows - the status field tells clients which
+// is which.)
 coursesRouter.get("/:id/enrollments", (req, res) => {
   const course = findCourseById(req.params.id);
   if (!course) {
     throw new HttpError(404, `course ${req.params.id} not found`);
   }
-  res.json(listEnrollments({ courseId: course.id }));
+  const page = parsePagination(req.query);
+  const result = listEnrollments({ courseId: course.id }, page);
+  res.json(envelope(result, page));
 });
 
 coursesRouter.patch("/:id", requireAdmin, (req, res) => {

@@ -120,19 +120,21 @@ describe("courses endpoints", () => {
   });
 
   describe("GET /courses", () => {
-    it("returns an empty array when the store is empty", async () => {
+    it("returns an empty page when the store is empty", async () => {
       const res = await ctx.api.get("/courses");
       expect(res.status).to.equal(200);
-      expect(res.data).to.deep.equal([]);
+      expect(res.data.data).to.deep.equal([]);
+      expect(res.data.pagination).to.deep.equal({ total: 0, limit: 20, offset: 0 });
     });
 
-    it("returns all created courses", async () => {
+    it("returns created courses with the envelope", async () => {
       await admin.post("/courses", { title: "Course A", capacity: 10 });
       await admin.post("/courses", { title: "Course B", capacity: 10 });
       const res = await ctx.api.get("/courses");
       expect(res.status).to.equal(200);
-      expect(res.data).to.have.length(2);
-      expect(res.data.map((c: { title: string }) => c.title)).to.have.members(["Course A", "Course B"]);
+      expect(res.data.data).to.have.length(2);
+      expect(res.data.pagination.total).to.equal(2);
+      expect(res.data.data.map((c: { title: string }) => c.title)).to.have.members(["Course A", "Course B"]);
     });
 
     it("rejects an invalid status filter with 400", async () => {
@@ -308,8 +310,61 @@ describe("courses endpoints", () => {
 
       const res = await ctx.api.get("/courses?status=published");
       expect(res.status).to.equal(200);
-      expect(res.data).to.have.length(1);
-      expect(res.data[0].title).to.equal("Published course");
+      expect(res.data.data).to.have.length(1);
+      expect(res.data.data[0].title).to.equal("Published course");
+      expect(res.data.pagination.total).to.equal(1);
+    });
+  });
+
+  describe("GET /courses pagination", () => {
+    /** Three courses P1..P3, in creation order. */
+    async function threeCourses() {
+      for (const title of ["P1", "P2", "P3"]) {
+        await admin.post("/courses", { title, capacity: 5 });
+      }
+    }
+
+    it("returns the envelope with default pagination", async () => {
+      await threeCourses();
+      const res = await ctx.api.get("/courses");
+      expect(res.status).to.equal(200);
+      expect(res.data.data).to.have.length(3);
+      expect(res.data.pagination).to.deep.equal({ total: 3, limit: 20, offset: 0 });
+    });
+
+    it("slices with custom limit and offset", async () => {
+      await threeCourses();
+      const res = await ctx.api.get("/courses?limit=2&offset=1");
+      expect(res.status).to.equal(200);
+      expect(res.data.data.map((c: { title: string }) => c.title)).to.deep.equal(["P2", "P3"]);
+      expect(res.data.pagination).to.deep.equal({ total: 3, limit: 2, offset: 1 });
+    });
+
+    it("reports the total even when the page is shorter", async () => {
+      await threeCourses();
+      const res = await ctx.api.get("/courses?limit=2&offset=0");
+      expect(res.data.data).to.have.length(2);
+      expect(res.data.pagination.total).to.equal(3);
+    });
+
+    it("answers an out-of-range offset with an empty page, not an error", async () => {
+      await threeCourses();
+      const res = await ctx.api.get("/courses?offset=50");
+      expect(res.status).to.equal(200);
+      expect(res.data.data).to.deep.equal([]);
+      expect(res.data.pagination.total).to.equal(3);
+    });
+
+    it("rejects a bad limit with 400", async () => {
+      const res = await ctx.api.get("/courses?limit=abc");
+      expect(res.status).to.equal(400);
+      expect(res.data.error).to.match(/limit/i);
+    });
+
+    it("rejects a bad offset with 400", async () => {
+      const res = await ctx.api.get("/courses?offset=-1");
+      expect(res.status).to.equal(400);
+      expect(res.data.error).to.match(/offset/i);
     });
   });
 
@@ -406,7 +461,8 @@ describe("courses endpoints", () => {
       await admin.post("/courses", { title: "Public sight", capacity: 5 });
       const res = await ctx.api.get("/courses");
       expect(res.status).to.equal(200);
-      expect(res.data).to.have.length(1);
+      expect(res.data.data).to.have.length(1);
+      expect(res.data.pagination.total).to.equal(1);
     });
 
     it("keeps single-course reads public with no token", async () => {
@@ -424,7 +480,8 @@ describe("courses endpoints", () => {
       ).data;
       const res = await ctx.api.get(`/courses/${created.id}/enrollments`);
       expect(res.status).to.equal(200);
-      expect(res.data).to.deep.equal([]);
+      expect(res.data.data).to.deep.equal([]);
+      expect(res.data.pagination.total).to.equal(0);
     });
   });
 
@@ -458,19 +515,21 @@ describe("courses endpoints", () => {
 
       const res = await ctx.api.get(`/courses/${course.id}/enrollments`);
       expect(res.status).to.equal(200);
-      expect(res.data).to.have.length(2);
+      expect(res.data.data).to.have.length(2);
+      expect(res.data.pagination.total).to.equal(2);
       expect(
-        res.data.every((e: { courseId: string }) => e.courseId === course.id),
+        res.data.data.every((e: { courseId: string }) => e.courseId === course.id),
       ).to.be.true;
     });
 
-    it("returns [] for a course with no enrollments", async () => {
+    it("returns an empty page for a course with no enrollments", async () => {
       const course = (
         await admin.post("/courses", { title: "Lonely", capacity: 10 })
       ).data;
       const res = await ctx.api.get(`/courses/${course.id}/enrollments`);
       expect(res.status).to.equal(200);
-      expect(res.data).to.deep.equal([]);
+      expect(res.data.data).to.deep.equal([]);
+      expect(res.data.pagination.total).to.equal(0);
     });
 
     it("returns 404 for an unknown course", async () => {

@@ -74,22 +74,40 @@ describe("students endpoints", () => {
   });
 
   describe("GET /students", () => {
-    it("returns an empty array when the store is empty", async () => {
+    it("returns an empty page when the store is empty", async () => {
       const res = await ctx.api.get("/students");
       expect(res.status).to.equal(200);
-      expect(res.data).to.deep.equal([]);
+      expect(res.data.data).to.deep.equal([]);
+      expect(res.data.pagination).to.deep.equal({ total: 0, limit: 20, offset: 0 });
     });
 
-    it("returns created students", async () => {
+    it("returns created students with the envelope", async () => {
       await ctx.api.post("/students", { name: "A", email: "a@example.com" });
       await ctx.api.post("/students", { name: "B", email: "b@example.com" });
       const res = await ctx.api.get("/students");
       expect(res.status).to.equal(200);
-      expect(res.data).to.have.length(2);
-      expect(res.data.map((s: { name: string }) => s.name)).to.have.members([
+      expect(res.data.data).to.have.length(2);
+      expect(res.data.pagination.total).to.equal(2);
+      expect(res.data.data.map((s: { name: string }) => s.name)).to.have.members([
         "A",
         "B",
       ]);
+    });
+
+    it("slices with custom limit and offset", async () => {
+      await ctx.api.post("/students", { name: "S1", email: "s1@example.com" });
+      await ctx.api.post("/students", { name: "S2", email: "s2@example.com" });
+      await ctx.api.post("/students", { name: "S3", email: "s3@example.com" });
+      const res = await ctx.api.get("/students?limit=2&offset=1");
+      expect(res.status).to.equal(200);
+      expect(res.data.data.map((s: { name: string }) => s.name)).to.deep.equal(["S2", "S3"]);
+      expect(res.data.pagination).to.deep.equal({ total: 3, limit: 2, offset: 1 });
+    });
+
+    it("rejects a bad limit with 400", async () => {
+      const res = await ctx.api.get("/students?limit=zero");
+      expect(res.status).to.equal(400);
+      expect(res.data.error).to.match(/limit/i);
     });
   });
 });

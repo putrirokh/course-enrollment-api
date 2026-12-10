@@ -12,10 +12,26 @@
 // request. Pagination is supposed to KEEP responses small.
 
 import { HttpError } from "../errors";
-import type { PageRequest } from "../types";
+import type { Page, PageRequest, Paginated } from "../types";
 
 export const DEFAULT_PAGE_LIMIT = 20;
 export const MAX_PAGE_LIMIT = 100;
+
+/**
+ * Wraps a store page into the API response envelope - the shape
+ * every list endpoint returns since v2:
+ *   { data: [...], pagination: { total, limit, offset } }
+ */
+export function envelope<T>(page: Page<T>, request: PageRequest): Paginated<T> {
+  return {
+    data: page.data,
+    pagination: {
+      total: page.total,
+      limit: request.limit,
+      offset: request.offset,
+    },
+  };
+}
 
 /**
  * Reads limit/offset out of a request's query object and validates

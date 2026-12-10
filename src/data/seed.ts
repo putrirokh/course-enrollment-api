@@ -40,8 +40,11 @@ function seedDevData(): void {
   // startup because its arrays were always empty after a restart.
   // Now that data lives in SQLite and survives restarts, seeding
   // unconditionally would insert a duplicate copy on every start -
-  // so existing data always wins.
-  if (listCourses().length > 0 || listStudents().length > 0) {
+  // so existing data always wins. (limit 1 = "just tell me IF
+  // anything exists"; the total is what matters here.)
+  const hasCourses = listCourses(undefined, { limit: 1, offset: 0 }).total > 0;
+  const hasStudents = listStudents({ limit: 1, offset: 0 }).total > 0;
+  if (hasCourses || hasStudents) {
     console.log("Database already has data - skipping seed.");
     return;
   }
@@ -64,6 +67,6 @@ function seedDevData(): void {
   createStudent({ name: "Ben Carter", email: "ben@example.com" });
 
   console.log(
-    `Seeded ${listCourses().length} courses and ${listStudents().length} students`,
+    `Seeded ${listCourses(undefined, { limit: 1, offset: 0 }).total} courses and ${listStudents({ limit: 1, offset: 0 }).total} students`,
   );
 }

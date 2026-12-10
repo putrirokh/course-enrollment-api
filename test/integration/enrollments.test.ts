@@ -238,23 +238,26 @@ describe("enrollments endpoints", () => {
       await arrangeTwoEnrollments();
       const res = await ctx.api.get("/enrollments");
       expect(res.status).to.equal(200);
-      expect(res.data).to.have.length(2);
+      expect(res.data.data).to.have.length(2);
+      expect(res.data.pagination.total).to.equal(2);
     });
 
     it("filters by studentId", async () => {
       const { aditi } = await arrangeTwoEnrollments();
       const res = await ctx.api.get(`/enrollments?studentId=${aditi.id}`);
       expect(res.status).to.equal(200);
-      expect(res.data).to.have.length(1);
-      expect(res.data[0].studentId).to.equal(aditi.id);
+      expect(res.data.data).to.have.length(1);
+      expect(res.data.pagination.total).to.equal(1);
+      expect(res.data.data[0].studentId).to.equal(aditi.id);
     });
 
     it("filters by courseId", async () => {
       const { course } = await arrangeTwoEnrollments();
       const res = await ctx.api.get(`/enrollments?courseId=${course.id}`);
       expect(res.status).to.equal(200);
-      expect(res.data).to.have.length(2);
-      expect(res.data.every((e: { courseId: string }) => e.courseId === course.id)).to.be.true;
+      expect(res.data.data).to.have.length(2);
+      expect(res.data.pagination.total).to.equal(2);
+      expect(res.data.data.every((e: { courseId: string }) => e.courseId === course.id)).to.be.true;
     });
 
     it("combines both filters", async () => {
@@ -263,14 +266,29 @@ describe("enrollments endpoints", () => {
         `/enrollments?studentId=${ben.id}&courseId=${course.id}`,
       );
       expect(res.status).to.equal(200);
-      expect(res.data).to.have.length(1);
+      expect(res.data.data).to.have.length(1);
     });
 
-    it("returns [] (not 404) for a filter matching nothing", async () => {
+    it("slices with custom limit and offset", async () => {
+      await arrangeTwoEnrollments();
+      const res = await ctx.api.get("/enrollments?limit=1&offset=1");
+      expect(res.status).to.equal(200);
+      expect(res.data.data).to.have.length(1);
+      expect(res.data.pagination).to.deep.equal({ total: 2, limit: 1, offset: 1 });
+    });
+
+    it("rejects a bad limit with 400", async () => {
+      const res = await ctx.api.get("/enrollments?limit=xyz");
+      expect(res.status).to.equal(400);
+      expect(res.data.error).to.match(/limit/i);
+    });
+
+    it("returns an empty page (not 404) for a filter matching nothing", async () => {
       await arrangeTwoEnrollments();
       const res = await ctx.api.get("/enrollments?studentId=nobody");
       expect(res.status).to.equal(200);
-      expect(res.data).to.deep.equal([]);
+      expect(res.data.data).to.deep.equal([]);
+      expect(res.data.pagination.total).to.equal(0);
     });
   });
 });

@@ -10,6 +10,7 @@ import { listEnrollments } from "../data/store";
 import { HttpError } from "../errors";
 import type { EnrollmentFilter } from "../types";
 import { cancel, enroll } from "../services/enrollmentService";
+import { envelope, parsePagination } from "../utils/pagination";
 
 export const enrollmentsRouter = Router();
 
@@ -41,8 +42,9 @@ enrollmentsRouter.post("/:id/cancel", (req, res) => {
   res.json(enrollment);
 });
 
-// Listing with optional filters. An empty result is a valid 200 with
-// [] - it answers the question, it is not an error.
+// Listing with optional filters, paginated like every list (v2
+// envelope: { data, pagination }). An empty page is a valid 200 - it
+// answers the question, it is not an error.
 enrollmentsRouter.get("/", (req, res) => {
   const filter: EnrollmentFilter = {};
   // Express 5's simple query parser: values are strings or undefined.
@@ -53,5 +55,7 @@ enrollmentsRouter.get("/", (req, res) => {
   if (typeof courseId === "string") {
     filter.courseId = courseId;
   }
-  res.json(listEnrollments(filter));
+  const page = parsePagination(req.query);
+  const result = listEnrollments(filter, page);
+  res.json(envelope(result, page));
 });

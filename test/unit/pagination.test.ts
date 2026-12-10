@@ -109,11 +109,11 @@ describe("store pagination", () => {
     resetStore();
   });
 
-  /** Five courses A..E, in creation order. */
-  function fiveCourses(): void {
-    for (const title of ["A", "B", "C", "D", "E"]) {
-      createCourse({ title, description: "", capacity: 10 });
-    }
+  /** Five courses A..E, in creation order. Returns them for tweaks. */
+  function fiveCourses() {
+    return ["A", "B", "C", "D", "E"].map((title) =>
+      createCourse({ title, description: "", capacity: 10 }),
+    );
   }
 
   it("slices: limit 2 offset 2 of five gives items 3-4 and total 5", () => {
@@ -131,9 +131,9 @@ describe("store pagination", () => {
   });
 
   it("combines the status filter with pagination", () => {
-    fiveCourses();
+    const courses = fiveCourses();
     // Publish B, C, D: three matches. Page 1 of size 2 = B, C.
-    for (const course of listCourses()) {
+    for (const course of courses) {
       if (["B", "C", "D"].includes(course.title)) {
         updateCourse(course.id, { status: "published" });
       }
@@ -141,13 +141,6 @@ describe("store pagination", () => {
     const page = listCourses("published", { limit: 2, offset: 0 });
     expect(page.total).to.equal(3);
     expect(page.data.map((course) => course.title)).to.deep.equal(["B", "C"]);
-  });
-
-  it("still returns every row as a plain array without a page (route compat)", () => {
-    fiveCourses();
-    const all = listCourses();
-    expect(all).to.have.length(5);
-    expect(all[0].title).to.equal("A");
   });
 
   it("pages students", () => {

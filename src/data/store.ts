@@ -85,36 +85,22 @@ export function createCourse(input: CourseInput): Course {
 }
 
 /**
- * List courses, newest last. Two modes (overloads - same function,
- * two call signatures TypeScript picks between):
- * - listCourses(status?)  -> EVERY matching row, as a plain array.
- *   The pre-pagination shape; routes still call this way.
- * - listCourses(status, page) -> ONE page plus the total count of
- *   everything matching (Task 10 wires the routes to this).
+ * List courses, newest last: ONE page plus the total count of
+ * everything matching. The (optional) status filter applies to the
+ * COUNT as well as the slice, so clients can render "page 2 of 3"
+ * truthfully. status undefined = no status filter.
  */
-export function listCourses(status?: CourseStatus): Course[];
 export function listCourses(
   status: CourseStatus | undefined,
   page: PageRequest,
-): Page<Course>;
-export function listCourses(
-  status?: CourseStatus,
-  page?: PageRequest,
-): Course[] | Page<Course> {
+): Page<Course> {
   const where = status === undefined ? "" : " WHERE status = ?";
   const values: string[] = status === undefined ? [] : [status];
-  if (page === undefined) {
-    const rows = getDb()
-      .prepare(`SELECT * FROM courses${where} ORDER BY rowid`)
-      .all(...values);
-    return rows.map(toCourse);
-  }
   // The page itself...
   const rows = getDb()
     .prepare(`SELECT * FROM courses${where} ORDER BY rowid LIMIT ? OFFSET ?`)
     .all(...values, page.limit, page.offset);
-  // ...and the count of EVERYTHING matching, so clients can render
-  // "page 2 of 3" without fetching everything.
+  // ...and the count of EVERYTHING matching the filter.
   const countRow = getDb()
     .prepare(`SELECT COUNT(*) AS n FROM courses${where}`)
     .get(...values) as { n: number };
@@ -192,17 +178,8 @@ export function createStudent(input: StudentInput): Student {
   return student;
 }
 
-export function listStudents(): Student[];
-export function listStudents(page: PageRequest): Page<Student>;
-export function listStudents(page?: PageRequest): Student[] | Page<Student> {
-  if (page === undefined) {
-    // Every SELECT builds a fresh array, so callers can sort it freely -
-    // the database cannot be "reordered" through the result.
-    return getDb()
-      .prepare("SELECT * FROM students ORDER BY rowid")
-      .all()
-      .map(toStudent);
-  }
+/** One page of students, newest last, plus the total student count. */
+export function listStudents(page: PageRequest): Page<Student> {
   const rows = getDb()
     .prepare("SELECT * FROM students ORDER BY rowid LIMIT ? OFFSET ?")
     .all(page.limit, page.offset);
@@ -379,22 +356,16 @@ export function cancelEnrollment(id: string): Enrollment | undefined {
 }
 
 /**
- * List enrollments with optional filters, newest last. Two modes,
- * like listCourses: plain array (pre-pagination) or Page with the
- * total match count. Filters and pagination combine.
+ * One page of enrollments with optional filters, newest last, plus
+ * the total match count. The filter applies to the COUNT as well as
+ * the slice.
  */
-export function listEnrollments(filter?: EnrollmentFilter): Enrollment[];
 export function listEnrollments(
   filter: EnrollmentFilter | undefined,
   page: PageRequest,
-): Page<Enrollment>;
-export function listEnrollments(
-  filter?: EnrollmentFilter,
-  page?: PageRequest,
-): Enrollment[] | Page<Enrollment> {
-  // Build the WHERE clause from whichever filters are present, like
-  // the array version's chained ifs did. Column names are fixed
-  // strings; the values go in as ? parameters.
+): Page<Enrollment> {
+  // Build the WHERE clause from whichever filters are present.
+  // Column names are fixed strings; the values go in as ? parameters.
   const clauses: string[] = [];
   const values: string[] = [];
   if (filter?.studentId) {
@@ -406,12 +377,6 @@ export function listEnrollments(
     values.push(filter.courseId);
   }
   const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
-  if (page === undefined) {
-    return getDb()
-      .prepare(`SELECT * FROM enrollments${where} ORDER BY rowid`)
-      .all(...values)
-      .map(toEnrollment);
-  }
   const rows = getDb()
     .prepare(`SELECT * FROM enrollments${where} ORDER BY rowid LIMIT ? OFFSET ?`)
     .all(...values, page.limit, page.offset);
@@ -419,6 +384,25 @@ export function listEnrollments(
     .prepare(`SELECT COUNT(*) AS n FROM enrollments${where}`)
     .get(...values) as { n: number };
   return { data: rows.map(toEnrollment), total: Number(countRow.n) };
+}
+
+/**
+ * Rule 3's exact question: does this student ALREADY have an ACTIVE
+ * enrollment in this course? A rule check must see the whole truth -
+ * it must never be paginated (a small page could hide a duplicate),
+ * so this asks the database directly, with LIMIT 1 stopping at the
+ * first match.
+ */
+export function hasActiveEnrollment(
+  studentId: string,
+  courseId: string,
+): boolean {
+  const row = getDb()
+    .prepare(
+      "SELECT 1 FROM enrollments WHERE studentId = ? AND courseId = ? AND status = 'active' LIMIT 1",
+    )
+    .get(studentId, courseId);
+  return row !== undefined;
 }
 
 /**
