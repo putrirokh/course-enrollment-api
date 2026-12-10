@@ -9,7 +9,7 @@
 //
 // Migration status (v2):
 // - courses:     SQLite (see db.ts)
-// - students:    still an in-memory array (migrates in Task 4)
+// - students:    SQLite (see db.ts)
 // - enrollments: still an in-memory array (migrates in Task 5)
 //
 // The arrays will disappear as each entity moves. Until then the two
@@ -148,32 +148,52 @@ export function deleteCourseById(id: string): boolean {
 }
 
 // ---- Students ------------------------------------------------------
+//
+// The second entity migrated to SQLite (v2, Task 4). Same deal as
+// courses: identical function signatures, so no route or test
+// needed to change.
 
-const students: Student[] = [];
+/** Same rationale as toCourse above: see that comment. */
+function toStudent(row: Record<string, unknown>): Student {
+  return row as unknown as Student;
+}
 
 export function createStudent(input: StudentInput): Student {
   const student: Student = {
     id: randomUUID(),
     ...input,
   };
-  students.push(student);
+  getDb()
+    .prepare("INSERT INTO students (id, name, email) VALUES (?, ?, ?)")
+    .run(student.id, student.name, student.email);
   return student;
 }
 
 export function listStudents(): Student[] {
-  // A copy - callers can sort it, but cannot reorder OUR array.
-  return [...students];
+  // Every SELECT builds a fresh array, so callers can sort it freely -
+  // the database cannot be "reordered" through the result.
+  return getDb()
+    .prepare("SELECT * FROM students ORDER BY rowid")
+    .all()
+    .map(toStudent);
 }
 
 export function findStudentById(id: string): Student | undefined {
-  return students.find((student) => student.id === id);
+  const row = getDb().prepare("SELECT * FROM students WHERE id = ?").get(id);
+  return row === undefined ? undefined : toStudent(row);
 }
 
-/** Case-insensitive lookup, used to block duplicate sign-up emails. */
+/**
+ * Case-insensitive lookup, used to block duplicate sign-up emails.
+ * lower() on BOTH sides: the route stores emails already lowercased,
+ * but lower(?) also protects against any future caller passing in
+ * mixed case - "Ben@x.com" and "ben@x.com" stay the same person.
+ */
 export function findStudentByEmail(email: string): Student | undefined {
-  return students.find(
-    (student) => student.email.toLowerCase() === email.toLowerCase(),
-  );
+  const row = getDb()
+    .prepare("SELECT * FROM students WHERE lower(email) = lower(?)")
+    .get(email);
+  return row === undefined ? undefined : toStudent(row);
 }
 
 // ---- Enrollments -----------------------------------------------------
@@ -248,9 +268,8 @@ export function countActiveEnrollments(courseId: string): number {
  * service code.
  */
 export function resetStore(): void {
-  // Courses live in SQLite; students and enrollments are still
-  // arrays until their migration tasks land.
-  getDb().exec("DELETE FROM courses;");
-  students.length = 0;
+  // Courses and students live in SQLite; enrollments are still an
+  // array until its migration task lands.
+  getDb().exec("DELETE FROM courses; DELETE FROM students;");
   enrollments.length = 0;
 }
