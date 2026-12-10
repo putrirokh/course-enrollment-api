@@ -8,6 +8,7 @@
 import { Router, type Request } from "express";
 
 import { HttpError } from "../errors";
+import { bearerToken } from "../middleware/auth";
 import { login, register, userForToken } from "../services/authService";
 
 export const authRouter = Router();
@@ -64,14 +65,8 @@ authRouter.post("/login", (req, res) => {
   res.json(login(input.email, input.password));
 });
 
-/** Reads the bearer token from "Authorization: Bearer <token>". */
-function bearerToken(req: Request): string | undefined {
-  const header = req.headers.authorization;
-  if (typeof header !== "string" || !header.startsWith("Bearer ")) {
-    return undefined;
-  }
-  return header.slice("Bearer ".length);
-}
+// bearerToken moved to middleware/auth.ts - the /auth/me handler and
+// the auth middlewares read the same header the same way.
 
 authRouter.get("/me", (req, res) => {
   const token = bearerToken(req);

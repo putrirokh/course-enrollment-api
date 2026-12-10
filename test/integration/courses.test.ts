@@ -5,10 +5,17 @@
 //   1. Arrange - reset the store (beforeEach) and create fixtures
 //   2. Act     - make ONE request
 //   3. Assert  - status code AND response body
+//
+// Since rule 8, course WRITES need an admin: every test gets a fresh
+// `admin` axios client (bearer token attached) via loginAsAdmin.
+// Reads stay public and use the plain ctx.api client.
 
+import type { AxiosInstance } from "axios";
 import { expect } from "chai";
 
 import {
+  loginAsAdmin,
+  registerStudent,
   resetStore,
   startTestServer,
   stopTestServer,
@@ -17,6 +24,7 @@ import {
 
 describe("courses endpoints", () => {
   let ctx: TestContext;
+  let admin: AxiosInstance;
 
   before(async () => {
     ctx = await startTestServer();
@@ -26,13 +34,14 @@ describe("courses endpoints", () => {
     await stopTestServer(ctx);
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     resetStore();
+    admin = await loginAsAdmin(ctx);
   });
 
   describe("POST /courses", () => {
     it("creates a course: 201, draft status, server-assigned id", async () => {
-      const res = await ctx.api.post("/courses", {
+      const res = await admin.post("/courses", {
         title: "Intro to SQL",
         description: "Databases from scratch",
         capacity: 20,
@@ -49,50 +58,50 @@ describe("courses endpoints", () => {
     });
 
     it("defaults description to an empty string", async () => {
-      const res = await ctx.api.post("/courses", { title: "Only title", capacity: 5 });
+      const res = await admin.post("/courses", { title: "Only title", capacity: 5 });
       expect(res.status).to.equal(201);
       expect(res.data.description).to.equal("");
     });
 
     it("rejects a missing title with 400", async () => {
-      const res = await ctx.api.post("/courses", { capacity: 20 });
+      const res = await admin.post("/courses", { capacity: 20 });
       expect(res.status).to.equal(400);
       expect(res.data.error).to.match(/title/i);
     });
 
     it("rejects capacity 0 with 400", async () => {
-      const res = await ctx.api.post("/courses", { title: "No seats?", capacity: 0 });
+      const res = await admin.post("/courses", { title: "No seats?", capacity: 0 });
       expect(res.status).to.equal(400);
       expect(res.data.error).to.match(/capacity/i);
     });
 
     it("rejects a non-integer capacity with 400", async () => {
-      const res = await ctx.api.post("/courses", { title: "Half seat", capacity: 2.5 });
+      const res = await admin.post("/courses", { title: "Half seat", capacity: 2.5 });
       expect(res.status).to.equal(400);
     });
 
     it("rejects a whitespace-only title with 400", async () => {
-      const res = await ctx.api.post("/courses", { title: "   ", capacity: 5 });
+      const res = await admin.post("/courses", { title: "   ", capacity: 5 });
       expect(res.status).to.equal(400);
     });
 
     it("rejects a non-string title with 400", async () => {
-      const res = await ctx.api.post("/courses", { title: 123, capacity: 5 });
+      const res = await admin.post("/courses", { title: 123, capacity: 5 });
       expect(res.status).to.equal(400);
     });
 
     it("rejects a non-numeric capacity with 400", async () => {
-      const res = await ctx.api.post("/courses", { title: "T", capacity: "ten" });
+      const res = await admin.post("/courses", { title: "T", capacity: "ten" });
       expect(res.status).to.equal(400);
     });
 
     it("rejects a missing request body with 400", async () => {
-      const res = await ctx.api.post("/courses");
+      const res = await admin.post("/courses");
       expect(res.status).to.equal(400);
     });
 
     it("answers 400 (not 500) for malformed JSON", async () => {
-      const res = await ctx.api.post("/courses", '{"title": broken', {
+      const res = await admin.post("/courses", '{"title": broken', {
         headers: { "Content-Type": "application/json" },
       });
       expect(res.status).to.equal(400);
@@ -100,7 +109,7 @@ describe("courses endpoints", () => {
     });
 
     it("silently ignores unknown extra fields", async () => {
-      const res = await ctx.api.post("/courses", {
+      const res = await admin.post("/courses", {
         title: "Pinned behavior",
         capacity: 5,
         ownerId: "should-not-exist",
@@ -118,8 +127,8 @@ describe("courses endpoints", () => {
     });
 
     it("returns all created courses", async () => {
-      await ctx.api.post("/courses", { title: "Course A", capacity: 10 });
-      await ctx.api.post("/courses", { title: "Course B", capacity: 10 });
+      await admin.post("/courses", { title: "Course A", capacity: 10 });
+      await admin.post("/courses", { title: "Course B", capacity: 10 });
       const res = await ctx.api.get("/courses");
       expect(res.status).to.equal(200);
       expect(res.data).to.have.length(2);
@@ -136,7 +145,7 @@ describe("courses endpoints", () => {
   describe("GET /courses/:id", () => {
     it("returns the requested course with 200", async () => {
       const created = (
-        await ctx.api.post("/courses", { title: "Findable", capacity: 5 })
+        await admin.post("/courses", { title: "Findable", capacity: 5 })
       ).data;
       const res = await ctx.api.get(`/courses/${created.id}`);
       expect(res.status).to.equal(200);
@@ -154,9 +163,9 @@ describe("courses endpoints", () => {
   describe("PATCH /courses/:id", () => {
     it("updates the title and returns 200", async () => {
       const created = (
-        await ctx.api.post("/courses", { title: "Old title", capacity: 5 })
+        await admin.post("/courses", { title: "Old title", capacity: 5 })
       ).data;
-      const res = await ctx.api.patch(`/courses/${created.id}`, {
+      const res = await admin.patch(`/courses/${created.id}`, {
         title: "New title",
       });
       expect(res.status).to.equal(200);
@@ -166,9 +175,9 @@ describe("courses endpoints", () => {
 
     it("publishes a course via status update", async () => {
       const created = (
-        await ctx.api.post("/courses", { title: "To publish", capacity: 5 })
+        await admin.post("/courses", { title: "To publish", capacity: 5 })
       ).data;
-      const res = await ctx.api.patch(`/courses/${created.id}`, {
+      const res = await admin.patch(`/courses/${created.id}`, {
         status: "published",
       });
       expect(res.status).to.equal(200);
@@ -177,9 +186,9 @@ describe("courses endpoints", () => {
 
     it("rejects an invalid status with 400", async () => {
       const created = (
-        await ctx.api.post("/courses", { title: "T", capacity: 5 })
+        await admin.post("/courses", { title: "T", capacity: 5 })
       ).data;
-      const res = await ctx.api.patch(`/courses/${created.id}`, {
+      const res = await admin.patch(`/courses/${created.id}`, {
         status: "archived",
       });
       expect(res.status).to.equal(400);
@@ -187,22 +196,22 @@ describe("courses endpoints", () => {
 
     it("rejects an empty update with 400", async () => {
       const created = (
-        await ctx.api.post("/courses", { title: "T", capacity: 5 })
+        await admin.post("/courses", { title: "T", capacity: 5 })
       ).data;
-      const res = await ctx.api.patch(`/courses/${created.id}`, {});
+      const res = await admin.patch(`/courses/${created.id}`, {});
       expect(res.status).to.equal(400);
     });
 
-    it("returns 404 for an unknown id", async () => {
-      const res = await ctx.api.patch("/courses/nope", { title: "X" });
+    it("returns 404 for an unknown id (as admin - auth passes first)", async () => {
+      const res = await admin.patch("/courses/nope", { title: "X" });
       expect(res.status).to.equal(404);
     });
 
     it("updates the description with 200", async () => {
       const created = (
-        await ctx.api.post("/courses", { title: "T", capacity: 5 })
+        await admin.post("/courses", { title: "T", capacity: 5 })
       ).data;
-      const res = await ctx.api.patch(`/courses/${created.id}`, {
+      const res = await admin.patch(`/courses/${created.id}`, {
         description: "Fresh description",
       });
       expect(res.status).to.equal(200);
@@ -211,9 +220,9 @@ describe("courses endpoints", () => {
 
     it("updates several fields at once with 200", async () => {
       const created = (
-        await ctx.api.post("/courses", { title: "T", capacity: 5 })
+        await admin.post("/courses", { title: "T", capacity: 5 })
       ).data;
-      const res = await ctx.api.patch(`/courses/${created.id}`, {
+      const res = await admin.patch(`/courses/${created.id}`, {
         title: "Renamed",
         capacity: 12,
         status: "published",
@@ -229,9 +238,9 @@ describe("courses endpoints", () => {
     // the active count - impossible with only one enrollment.
     async function courseWithTwoEnrollments(title: string) {
       const created = (
-        await ctx.api.post("/courses", { title, capacity: 5 })
+        await admin.post("/courses", { title, capacity: 5 })
       ).data;
-      await ctx.api.patch(`/courses/${created.id}`, { status: "published" });
+      await admin.patch(`/courses/${created.id}`, { status: "published" });
       const s1 = (
         await ctx.api.post("/students", {
           name: "Student One",
@@ -257,7 +266,7 @@ describe("courses endpoints", () => {
 
     it("blocks lowering capacity below active enrollments (rule 7)", async () => {
       const created = await courseWithTwoEnrollments("Rule 7 course");
-      const res = await ctx.api.patch(`/courses/${created.id}`, {
+      const res = await admin.patch(`/courses/${created.id}`, {
         capacity: 1,
       });
       expect(res.status).to.equal(409);
@@ -270,7 +279,7 @@ describe("courses endpoints", () => {
 
     it("allows lowering capacity to exactly the active count (rule 7)", async () => {
       const created = await courseWithTwoEnrollments("Rule 7 edge");
-      const res = await ctx.api.patch(`/courses/${created.id}`, {
+      const res = await admin.patch(`/courses/${created.id}`, {
         capacity: 2,
       });
       expect(res.status).to.equal(200);
@@ -279,9 +288,9 @@ describe("courses endpoints", () => {
 
     it("allows changing capacity on a course with no enrollments", async () => {
       const created = (
-        await ctx.api.post("/courses", { title: "Empty course", capacity: 3 })
+        await admin.post("/courses", { title: "Empty course", capacity: 3 })
       ).data;
-      const res = await ctx.api.patch(`/courses/${created.id}`, {
+      const res = await admin.patch(`/courses/${created.id}`, {
         capacity: 10,
       });
       expect(res.status).to.equal(200);
@@ -291,11 +300,11 @@ describe("courses endpoints", () => {
 
   describe("GET /courses?status=", () => {
     it("filters by published status", async () => {
-      await ctx.api.post("/courses", { title: "Draft course", capacity: 5 });
+      await admin.post("/courses", { title: "Draft course", capacity: 5 });
       const pub = (
-        await ctx.api.post("/courses", { title: "Published course", capacity: 5 })
+        await admin.post("/courses", { title: "Published course", capacity: 5 })
       ).data;
-      await ctx.api.patch(`/courses/${pub.id}`, { status: "published" });
+      await admin.patch(`/courses/${pub.id}`, { status: "published" });
 
       const res = await ctx.api.get("/courses?status=published");
       expect(res.status).to.equal(200);
@@ -307,9 +316,9 @@ describe("courses endpoints", () => {
   describe("DELETE /courses/:id", () => {
     it("deletes an empty course and returns 204", async () => {
       const created = (
-        await ctx.api.post("/courses", { title: "Deletable", capacity: 5 })
+        await admin.post("/courses", { title: "Deletable", capacity: 5 })
       ).data;
-      const res = await ctx.api.delete(`/courses/${created.id}`);
+      const res = await admin.delete(`/courses/${created.id}`);
       expect(res.status).to.equal(204);
       expect(res.data).to.equal(""); // no body on 204
 
@@ -317,21 +326,21 @@ describe("courses endpoints", () => {
       expect(check.status).to.equal(404); // really gone
     });
 
-    it("returns 404 for an unknown id", async () => {
-      const res = await ctx.api.delete("/courses/nope");
+    it("returns 404 for an unknown id (as admin - auth passes first)", async () => {
+      const res = await admin.delete("/courses/nope");
       expect(res.status).to.equal(404);
     });
 
     it("blocks deleting a course with active enrollments (rule 6)", async () => {
       const created = (
-        await ctx.api.post("/courses", { title: "Has students", capacity: 5 })
+        await admin.post("/courses", { title: "Has students", capacity: 5 })
       ).data;
       // Arrange through the real API: publish the course, create a
       // student, enroll for real. (An early v1 draft of this test
       // inserted a fake enrollment directly into the store; the
       // database's foreign keys now - correctly - forbid enrollments
       // for students that do not exist.)
-      await ctx.api.patch(`/courses/${created.id}`, { status: "published" });
+      await admin.patch(`/courses/${created.id}`, { status: "published" });
       const student = (
         await ctx.api.post("/students", {
           name: "Enrolled Student",
@@ -343,13 +352,79 @@ describe("courses endpoints", () => {
         courseId: created.id,
       });
 
-      const res = await ctx.api.delete(`/courses/${created.id}`);
+      const res = await admin.delete(`/courses/${created.id}`);
       expect(res.status).to.equal(409);
       expect(res.data.error).to.match(/active enrollment/i);
 
       // The course must still exist.
       const check = await ctx.api.get(`/courses/${created.id}`);
       expect(check.status).to.equal(200);
+    });
+  });
+
+  describe("authentication (rule 8)", () => {
+    it("rejects course creation with no token: 401 (unauthenticated)", async () => {
+      const res = await ctx.api.post("/courses", {
+        title: "No token",
+        capacity: 5,
+      });
+      expect(res.status).to.equal(401);
+      expect(res.data.error).to.match(/token/i);
+    });
+
+    it("rejects course creation with a STUDENT token: 403 (not allowed)", async () => {
+      const student = await registerStudent(ctx);
+      const res = await student.post("/courses", {
+        title: "Student attempt",
+        capacity: 5,
+      });
+      expect(res.status).to.equal(403);
+      expect(res.data.error).to.match(/admin/i);
+    });
+
+    it("rejects updates with a student token: 403", async () => {
+      const created = (
+        await admin.post("/courses", { title: "Guarded", capacity: 5 })
+      ).data;
+      const student = await registerStudent(ctx);
+      const res = await student.patch(`/courses/${created.id}`, {
+        title: "Hijack",
+      });
+      expect(res.status).to.equal(403);
+    });
+
+    it("rejects deletes with a student token: 403", async () => {
+      const created = (
+        await admin.post("/courses", { title: "Guarded", capacity: 5 })
+      ).data;
+      const student = await registerStudent(ctx);
+      const res = await student.delete(`/courses/${created.id}`);
+      expect(res.status).to.equal(403);
+    });
+
+    it("keeps the catalog public: GET /courses needs no token", async () => {
+      await admin.post("/courses", { title: "Public sight", capacity: 5 });
+      const res = await ctx.api.get("/courses");
+      expect(res.status).to.equal(200);
+      expect(res.data).to.have.length(1);
+    });
+
+    it("keeps single-course reads public with no token", async () => {
+      const created = (
+        await admin.post("/courses", { title: "Public detail", capacity: 5 })
+      ).data;
+      const res = await ctx.api.get(`/courses/${created.id}`);
+      expect(res.status).to.equal(200);
+      expect(res.data.title).to.equal("Public detail");
+    });
+
+    it("keeps course rosters public with no token", async () => {
+      const created = (
+        await admin.post("/courses", { title: "Public roster", capacity: 5 })
+      ).data;
+      const res = await ctx.api.get(`/courses/${created.id}/enrollments`);
+      expect(res.status).to.equal(200);
+      expect(res.data).to.deep.equal([]);
     });
   });
 
@@ -369,9 +444,9 @@ describe("courses endpoints", () => {
   describe("GET /courses/:id/enrollments", () => {
     it("lists the enrollments of a course", async () => {
       const course = (
-        await ctx.api.post("/courses", { title: "Roster target", capacity: 10 })
+        await admin.post("/courses", { title: "Roster target", capacity: 10 })
       ).data;
-      await ctx.api.patch(`/courses/${course.id}`, { status: "published" });
+      await admin.patch(`/courses/${course.id}`, { status: "published" });
       const aditi = (
         await ctx.api.post("/students", { name: "Aditi", email: "aditi@example.com" })
       ).data;
@@ -391,7 +466,7 @@ describe("courses endpoints", () => {
 
     it("returns [] for a course with no enrollments", async () => {
       const course = (
-        await ctx.api.post("/courses", { title: "Lonely", capacity: 10 })
+        await admin.post("/courses", { title: "Lonely", capacity: 10 })
       ).data;
       const res = await ctx.api.get(`/courses/${course.id}/enrollments`);
       expect(res.status).to.equal(200);

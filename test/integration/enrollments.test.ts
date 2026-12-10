@@ -3,10 +3,17 @@
 // Every business rule is tested over the public API: if these pass,
 // an actual client enrolling an actual student hits exactly these
 // status codes.
+//
+// Enrolling and cancelling are open to everyone. Creating the COURSE
+// the fixtures enroll into needs an admin (rule 8), so this file has
+// an `admin` client for setup; the enrollment calls themselves use
+// the plain ctx.api - that openness is deliberate and tested here.
 
+import type { AxiosInstance } from "axios";
 import { expect } from "chai";
 
 import {
+  loginAsAdmin,
   resetStore,
   startTestServer,
   stopTestServer,
@@ -15,6 +22,7 @@ import {
 
 describe("enrollments endpoints", () => {
   let ctx: TestContext;
+  let admin: AxiosInstance;
 
   before(async () => {
     ctx = await startTestServer();
@@ -24,16 +32,17 @@ describe("enrollments endpoints", () => {
     await stopTestServer(ctx);
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     resetStore();
+    admin = await loginAsAdmin(ctx);
   });
 
   /** Creates a course via HTTP and publishes it. */
   async function createPublishedCourse(capacity = 10) {
     const created = (
-      await ctx.api.post("/courses", { title: "Course", capacity })
+      await admin.post("/courses", { title: "Course", capacity })
     ).data;
-    await ctx.api.patch(`/courses/${created.id}`, { status: "published" });
+    await admin.patch(`/courses/${created.id}`, { status: "published" });
     return created;
   }
 
@@ -95,7 +104,7 @@ describe("enrollments endpoints", () => {
 
     it("rejects enrollment in a draft course (rule 2)", async () => {
       const created = (
-        await ctx.api.post("/courses", { title: "Still draft", capacity: 10 })
+        await admin.post("/courses", { title: "Still draft", capacity: 10 })
       ).data; // never published
       const student = await createStudent("Aditi", "aditi@example.com");
 

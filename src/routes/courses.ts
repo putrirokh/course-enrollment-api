@@ -15,6 +15,7 @@ import {
   listEnrollments,
 } from "../data/store";
 import { HttpError } from "../errors";
+import { requireAdmin } from "../middleware/auth";
 import { updateCourse } from "../services/courseService";
 import type { CourseInput, CourseStatus, CourseUpdates } from "../types";
 
@@ -46,7 +47,10 @@ function parseCourseInput(body: unknown): CourseInput {
   return { title: title.trim(), description: description ?? "", capacity };
 }
 
-coursesRouter.post("/", (req, res) => {
+// requireAdmin = rule 8: only admins may create, update or delete
+// courses. The middleware runs BEFORE the handler: no token -> 401,
+// a student token -> 403, an admin token -> the handler runs.
+coursesRouter.post("/", requireAdmin, (req, res) => {
   const input = parseCourseInput(req.body);
   const course = createCourse(input);
   // 201 = "Created". Convention: return the new resource, including
@@ -129,7 +133,7 @@ coursesRouter.get("/:id/enrollments", (req, res) => {
   res.json(listEnrollments({ courseId: course.id }));
 });
 
-coursesRouter.patch("/:id", (req, res) => {
+coursesRouter.patch("/:id", requireAdmin, (req, res) => {
   const course = findCourseById(req.params.id);
   if (!course) {
     throw new HttpError(404, `course ${req.params.id} not found`);
@@ -142,7 +146,7 @@ coursesRouter.patch("/:id", (req, res) => {
   res.json(updated);
 });
 
-coursesRouter.delete("/:id", (req, res) => {
+coursesRouter.delete("/:id", requireAdmin, (req, res) => {
   const course = findCourseById(req.params.id);
   if (!course) {
     throw new HttpError(404, `course ${req.params.id} not found`);
