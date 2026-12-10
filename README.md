@@ -1,10 +1,13 @@
 # Course Enrollment API
 
+[![CI](https://github.com/putrirokh/course-enrollment-api/actions/workflows/ci.yml/badge.svg)](https://github.com/putrirokh/course-enrollment-api/actions/workflows/ci.yml)
+
 A REST API for course enrollment, built as a portfolio project with a strong focus on
 **business-rule enforcement** and **automated testing**.
 
 Courses have drafts, published states and seat limits. Students enroll, cancel, and
 re-enroll - and every business rule is enforced by the API and proven by tests.
+Version 2 adds SQLite persistence, authentication with roles, and pagination.
 
 ## Business rules
 
@@ -12,22 +15,32 @@ re-enroll - and every business rule is enforced by the API and proven by tests.
 |---|------|----------------------|
 | 1 | Users can create and manage courses | `src/routes/courses.ts` |
 | 2 | Students can enroll in **published** courses only | `src/services/enrollmentService.ts` |
-| 3 | No second **active** enrollment in the same course | `src/services/enrollmentService.ts` |
+| 3 | No second **active** enrollment in the same course | `src/services/enrollmentService.ts`, asked via `hasActiveEnrollment()` |
 | 4 | A course cannot exceed its capacity | `src/services/enrollmentService.ts` |
 | 5 | Cancelled enrollments no longer count toward capacity | `countActiveEnrollments()` in `src/data/store.ts` |
 | 6 | Courses with active enrollments cannot be deleted | `DELETE /courses/:id` guard |
+| 7 | Capacity cannot be lowered below the active enrollment count | `src/services/courseService.ts` |
+| 8 | Only **admins** may create, update or delete courses | `requireAdmin` in `src/middleware/auth.ts` |
 
 ## Tech stack
 
 - **Node.js + Express 5 + TypeScript** (strict mode) - the API
-- **In-memory storage** - data lives in plain arrays behind a data-layer module;
-  it resets when the server restarts (fine for version 1)
+- **SQLite** via Node's built-in `node:sqlite` module - data survives server
+  restarts (new in v2; zero database dependencies)
+- **Authentication** - session tokens, passwords hashed with the built-in
+  `scrypt` (no auth libraries, new in v2)
 - **Mocha + Chai + Axios** - automated tests (unit and integration)
 - **Mochawesome** - HTML test reports
+- **GitHub Actions** - typecheck + full test suite on every push (Node 22 & 24)
+
+## Requirements
+
+- Node.js **22.5+** (for the built-in SQLite module). LTS 22 or 24 recommended -
+  CI runs on both LTS lines.
+- You will see `ExperimentalWarning: SQLite` on startup. Harmless - the module
+  works; the warning disappears once Node stabilizes the API.
 
 ## Quick start
-
-Requires Node.js 18+.
 
 ```bash
 npm install
@@ -44,92 +57,181 @@ npm run test:report  # all tests + HTML report -> mochawesome-report/mochawesome
 npm run typecheck    # type-check src AND test code
 ```
 
-**Database (new in v2):** storage moves to SQLite (`src/data/db.ts`). The server
-opens the file `courses-api.sqlite3` in the project root (git-ignored) - set the
-`DB_PATH` environment variable to choose a different location. Automated tests
-always run against a throwaway in-memory database, so `npm test` never touches
-real data.
+### Environment variables (all optional)
 
-Try it (PowerShell, while the server runs):
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `DB_PATH` | `./courses-api.sqlite3` | Where the SQLite database file lives |
+| `ADMIN_EMAIL` | `admin@example.com` | Login of the seeded admin account |
+| `ADMIN_PASSWORD` | `admin123456` | Password of the seeded admin - **change these in any real deployment** |
+| `PORT` | `3000` | HTTP port |
 
-```powershell
-Invoke-RestMethod http://localhost:3000/health
-Invoke-RestMethod http://localhost:3000/courses -Method Post -ContentType "application/json" `
-  -Body '{"title":"Intro to SQL","capacity":20}'
-```
+Set them in PowerShell before starting: `$env:ADMIN_PASSWORD = "long-password"`.
+
+### The database
+
+- Stored in `courses-api.sqlite3` in the project root (git-ignored - it is
+  data, not code).
+- Automated tests ALWAYS run against a throwaway in-memory database, so
+  `npm test` never touches real data.
+- Delete the file for a factory reset - the seed below re-runs on the next
+  start when the database is empty.
 
 ## API reference
 
 Errors always come back as JSON: `{ "error": "human-readable message" }`.
 
-### Courses
+### Authentication (new in v2)
 
 | Method | Path | Body | Success | Errors |
 |--------|------|------|---------|--------|
-| POST | `/courses` | `{ title, capacity, description? }` | `201` created (status `draft`) | `400` invalid input |
-| GET | `/courses` | - (`?status=draft\|published`) | `200` list | `400` bad filter |
-| GET | `/courses/:id` | - | `200` course | `404` unknown id |
-| PATCH | `/courses/:id` | `{ title?, description?, capacity?, status? }` | `200` updated | `400`, `404` |
-| DELETE | `/courses/:id` | - | `204` no content | `404` unknown id, `409` rule 6 |
-| GET | `/courses/:id/enrollments` | - | `200` list (may be empty) | `404` unknown id |
+| POST | `/auth/register` | `{ name, email, password (min 8 chars) }` | `201` `{ token, user }` (role `student`) | `400` invalid, `409` email exists |
+| POST | `/auth/login` | `{ email, password }` | `200` `{ token, user }` | `400`, `401` (unknown email and wrong password return the SAME message) |
+| GET | `/auth/me` | Bearer token | `200` user | `401` |
+
+Passwords are hashed with salted `scrypt`; the hash never leaves the server.
+Use the token on protected endpoints:
+
+```
+Authorization: Bearer <token>
+```
+
+Roles: **admin** (course management) and **student** (self-service
+registration). The admin account comes from the seed - log in with
+`ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+
+### Pagination (new in v2)
+
+Every list endpoint accepts:
+
+| Param | Rules | Default |
+|-------|-------|---------|
+| `limit` | integer 1..100 | 20 |
+| `offset` | integer >= 0 | 0 |
+
+and responds with the envelope:
+
+```json
+{
+  "data": [ "one page of results" ],
+  "pagination": { "total": 137, "limit": 20, "offset": 0 }
+}
+```
+
+`total` counts EVERYTHING matching the filters - not just this page - so
+clients can render "page 2 of 3" truthfully. An out-of-range `offset` is a
+valid empty page (`200`), not an error. Malformed values are `400`.
+
+### Courses
+
+| Method | Path | Auth | Body / Query | Success | Errors |
+|--------|------|------|--------------|---------|--------|
+| POST | `/courses` | admin | `{ title, capacity, description? }` | `201` (status `draft`) | `400`, `401`, `403` |
+| GET | `/courses` | public | `?status=draft\|published` + pagination | `200` page | `400` bad filter/params |
+| GET | `/courses/:id` | public | - | `200` course | `404` |
+| PATCH | `/courses/:id` | admin | `{ title?, description?, capacity?, status? }` | `200` | `400`, `401`, `403`, `404`, `409` rule 7 |
+| DELETE | `/courses/:id` | admin | - | `204` | `401`, `403`, `404`, `409` rule 6 |
+| GET | `/courses/:id/enrollments` | public | pagination | `200` page | `404` unknown id |
 
 ### Students
 
-| Method | Path | Body | Success | Errors |
-|--------|------|------|---------|--------|
-| POST | `/students` | `{ name, email }` | `201` created | `400` invalid input, `409` email already exists |
-| GET | `/students` | - | `200` list | - |
+| Method | Path | Auth | Body / Query | Success | Errors |
+|--------|------|------|--------------|---------|--------|
+| POST | `/students` | public | `{ name, email }` | `201` | `400`, `409` duplicate email |
+| GET | `/students` | public | pagination | `200` page | - |
 
 ### Enrollments
 
-| Method | Path | Body | Success | Errors |
-|--------|------|------|---------|--------|
-| POST | `/enrollments` | `{ studentId, courseId }` | `201` enrollment (status `active`) | `400` invalid input, `404` unknown student/course, `409` rules 2-4 |
-| POST | `/enrollments/:id/cancel` | - | `200` enrollment (status `cancelled`) | `404` unknown id, `409` already cancelled |
-| GET | `/enrollments` | - (`?studentId=`, `?courseId=`, combinable) | `200` list (may be empty) | - |
+| Method | Path | Auth | Body / Query | Success | Errors |
+|--------|------|------|--------------|---------|--------|
+| POST | `/enrollments` | public | `{ studentId, courseId }` | `201` (status `active`) | `400`, `404` unknown ids, `409` rules 2-4 |
+| POST | `/enrollments/:id/cancel` | public | - | `200` (status `cancelled`) | `404`, `409` already cancelled |
+| GET | `/enrollments` | public | `?studentId=` `?courseId=` (combinable) + pagination | `200` page | - |
 
-Enrollment lifecycle: `active -> cancelled` (one-way; enroll again to come back).
-Cancelled enrollments stay in history and free their seat (rule 5).
+Enrollment lifecycle: `active -> cancelled` (one-way; enroll again to come
+back). Cancelled enrollments stay in history and free their seat (rule 5).
+
+## Try it (PowerShell, while the server runs)
+
+```powershell
+Invoke-RestMethod http://localhost:3000/health
+
+# Log in as the seeded admin (dev defaults)
+$login = Invoke-RestMethod http://localhost:3000/auth/login -Method Post `
+  -ContentType "application/json" `
+  -Body '{"email":"admin@example.com","password":"admin123456"}'
+$admin = @{ Authorization = "Bearer $($login.token)" }
+
+# Create a course, then publish it (admin only)
+$course = Invoke-RestMethod http://localhost:3000/courses -Method Post `
+  -ContentType "application/json" -Headers $admin `
+  -Body '{"title":"Intro to SQL","capacity":20}'
+Invoke-RestMethod "http://localhost:3000/courses/$($course.id)" -Method Patch `
+  -ContentType "application/json" -Headers $admin `
+  -Body '{"status":"published"}'
+
+# A student already exists from the dev seed - enroll them
+$student = (Invoke-RestMethod http://localhost:3000/students).data[0]
+$enrollBody = '{"studentId":"' + $student.id + '","courseId":"' + $course.id + '"}'
+Invoke-RestMethod http://localhost:3000/enrollments -Method Post `
+  -ContentType "application/json" -Body $enrollBody
+
+# Every list is paginated
+Invoke-RestMethod "http://localhost:3000/courses?limit=10&offset=0"
+
+# Course writes need the admin; without the header you get 401
+Invoke-RestMethod http://localhost:3000/courses -Method Post `
+  -ContentType "application/json" -Body '{"title":"Nope","capacity":5}'
+```
 
 ## How it is built
 
 ```
 src/
-├── server.ts                  # entry point: seeds dev data, listens on a port
+├── server.ts                  # entry point: opens the DB, seeds, listens
 ├── app.ts                     # the Express app (no listen - so tests can import it)
-├── types.ts                   # Course, Student, Enrollment + input types
+├── types.ts                   # Course, Student, Enrollment, User, Session + input types
 ├── errors.ts                  # HttpError - one class for all expected failures
 ├── middleware/
-│   └── errorHandler.ts        # central handler: HttpError -> status+JSON, bugs -> 500
+│   ├── errorHandler.ts        # central handler: HttpError -> status+JSON, bugs -> 500
+│   └── auth.ts                # requireAuth / requireAdmin gates (rule 8)
 ├── data/
 │   ├── db.ts                  # SQLite connection + schema (new in v2)
-│   ├── store.ts               # in-memory data layer (arrays + functions)
-│   └── seed.ts                # development seed data
+│   ├── store.ts               # the data layer: every query lives here
+│   └── seed.ts                # dev data + admin account (idempotent)
 ├── routes/
-│   ├── courses.ts  students.ts  enrollments.ts
-└── services/
-    └── enrollmentService.ts   # the business rules (rules 2-5)
+│   ├── auth.ts  courses.ts  students.ts  enrollments.ts  health.ts
+├── services/
+│   ├── authService.ts         # hashing, register, login, tokens (new in v2)
+│   ├── courseService.ts       # the course business rules (rule 7)
+│   └── enrollmentService.ts   # the enrollment business rules (rules 2-4)
+└── utils/
+    └── pagination.ts          # ?limit/?offset validation + response envelope (v2)
 ```
 
 The layering rule: **routes** translate HTTP to function calls and back,
-the **service** decides what is allowed, the **store** does the data work.
-Business rules live in exactly one place, so they are easy to find and hard to bypass.
+**services** decide what is allowed (the rules), the **store** does the data
+work, and **utils** parse shared request input. Business rules live in
+exactly one place, so they are easy to find and hard to bypass.
 
 ## Testing approach
 
 - **Unit tests** (`test/unit/`) exercise functions directly with fake inputs -
-  the error handler and the enrollment rules run with no server at all.
-- **Integration tests** (`test/integration/`) talk to the real app over HTTP via Axios,
-  on a random free port, with the store reset before every test.
-- Every business rule is tested twice: once at the unit level (the logic is correct)
-  and once over HTTP (a real client gets the right status code).
+  the error handler, both services, the pagination parser and the data layer's
+  foreign keys run with no server at all.
+- **Integration tests** (`test/integration/`) talk to the real app over HTTP via
+  Axios, on a random free port, with the database reset before every test.
+- Every business rule is tested twice: once at the unit level (the logic is
+  correct) and once over HTTP (a real client gets the right status code).
 - `npm run test:report` produces an HTML report of the full run.
+- CI runs `npm run typecheck` + the full suite on Node 22 and Node 24 for
+  every push and pull request (badge at the top).
 
-## Ideas for version 2
+## Ideas for version 3
 
-- Real persistence (SQLite + an ORM) - only `src/data/store.ts` would need to change
-- Authentication (who may publish or delete courses?)
-- Pagination and filtering for large lists
-- Lowering a course capacity below its active enrollment count (currently allowed - a
-  documented v1 limitation)
-- CI with GitHub Actions running the test suite on every push
+- JWTs / refresh tokens / password reset
+- Link logged-in users to enrollments ("enroll myself")
+- An explicit publish endpoint (`POST /courses/:id/publish`) + status history
+- Cursor-based pagination for very large lists
+- Rate limiting and request logging
+- A deployment guide (HTTPS, process manager, backups)
