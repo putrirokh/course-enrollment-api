@@ -8,7 +8,6 @@
 
 import { expect } from "chai";
 
-import { createEnrollment } from "../../src/data/store";
 import {
   resetStore,
   startTestServer,
@@ -263,11 +262,22 @@ describe("courses endpoints", () => {
       const created = (
         await ctx.api.post("/courses", { title: "Has students", capacity: 5 })
       ).data;
-      // Arrange via the store directly: the enrollment endpoint does
-      // not exist yet (Stage 4). The store records the enrollment
-      // without checking whether the student exists - validation is
-      // the service's job later.
-      createEnrollment({ studentId: "student-1", courseId: created.id });
+      // Arrange through the real API: publish the course, create a
+      // student, enroll for real. (An early v1 draft of this test
+      // inserted a fake enrollment directly into the store; the
+      // database's foreign keys now - correctly - forbid enrollments
+      // for students that do not exist.)
+      await ctx.api.patch(`/courses/${created.id}`, { status: "published" });
+      const student = (
+        await ctx.api.post("/students", {
+          name: "Enrolled Student",
+          email: "enrolled@example.com",
+        })
+      ).data;
+      await ctx.api.post("/enrollments", {
+        studentId: student.id,
+        courseId: created.id,
+      });
 
       const res = await ctx.api.delete(`/courses/${created.id}`);
       expect(res.status).to.equal(409);

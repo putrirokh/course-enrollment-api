@@ -7,15 +7,11 @@
 // swap the insides of a function, keep its signature, and no caller
 // can tell the difference.
 //
-// Migration status (v2):
-// - courses:     SQLite (see db.ts)
-// - students:    SQLite (see db.ts)
-// - enrollments: still an in-memory array (migrates in Task 5)
-//
-// The arrays will disappear as each entity moves. Until then the two
-// storages coexist inside this file - temporarily, and on purpose:
-// each migration step stays small, and every step keeps all tests
-// green.
+// Migration status (v2): COMPLETE.
+// - courses:     SQLite
+// - students:    SQLite
+// - enrollments: SQLite
+// The in-memory arrays are gone - every entity now survives restarts.
 
 import { randomUUID } from "node:crypto";
 
@@ -197,13 +193,22 @@ export function findStudentByEmail(email: string): Student | undefined {
 }
 
 // ---- Enrollments -----------------------------------------------------
+//
+// The last entity migrated to SQLite (v2, Task 5). With this, every
+// entity lives in the database. The FOREIGN KEY constraints defined
+// in db.ts are now live: the database itself rejects an enrollment
+// pointing at a nonexistent student or course - a safety net one
+// layer BEHIND the service's rule checks.
 
-const enrollments: Enrollment[] = [];
+/** Same rationale as toCourse above: see that comment. */
+function toEnrollment(row: Record<string, unknown>): Enrollment {
+  return row as unknown as Enrollment;
+}
 
 /**
  * Creates an ACTIVE enrollment. IMPORTANT: this function performs no
  * business-rule checks - rules 2, 3 and 4 live in the enrollment
- * service (Stage 4), which is the only code allowed to call this.
+ * service, which is the only code allowed to call this.
  */
 export function createEnrollment(input: EnrollmentInput): Enrollment {
   const enrollment: Enrollment = {
@@ -213,39 +218,64 @@ export function createEnrollment(input: EnrollmentInput): Enrollment {
     createdAt: new Date().toISOString(),
     ...input,
   };
-  enrollments.push(enrollment);
+  getDb()
+    .prepare(
+      `INSERT INTO enrollments (id, studentId, courseId, status, createdAt, cancelledAt)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      enrollment.id,
+      enrollment.studentId,
+      enrollment.courseId,
+      enrollment.status,
+      enrollment.createdAt,
+      enrollment.cancelledAt,
+    );
   return enrollment;
 }
 
 export function findEnrollmentById(id: string): Enrollment | undefined {
-  return enrollments.find((enrollment) => enrollment.id === id);
+  const row = getDb()
+    .prepare("SELECT * FROM enrollments WHERE id = ?")
+    .get(id);
+  return row === undefined ? undefined : toEnrollment(row);
 }
 
 /**
  * Cancels an enrollment (rule 5: a cancelled seat frees up).
  * Returns undefined if the id is unknown. Checking whether the
  * enrollment was already cancelled is the service's job.
+ * Only the two changing columns are written; .changes tells us
+ * whether the id existed at all.
  */
 export function cancelEnrollment(id: string): Enrollment | undefined {
-  const enrollment = findEnrollmentById(id);
-  if (!enrollment) {
-    return undefined;
-  }
-  enrollment.status = "cancelled";
-  enrollment.cancelledAt = new Date().toISOString();
-  return enrollment;
+  const result = getDb()
+    .prepare(
+      "UPDATE enrollments SET status = 'cancelled', cancelledAt = ? WHERE id = ?",
+    )
+    .run(new Date().toISOString(), id);
+  return Number(result.changes) === 0 ? undefined : findEnrollmentById(id);
 }
 
 export function listEnrollments(filter?: EnrollmentFilter): Enrollment[] {
-  return enrollments.filter((enrollment) => {
-    if (filter?.studentId && enrollment.studentId !== filter.studentId) {
-      return false;
-    }
-    if (filter?.courseId && enrollment.courseId !== filter.courseId) {
-      return false;
-    }
-    return true;
-  });
+  // Build the WHERE clause from whichever filters are present, like
+  // the array version's chained ifs did. Column names are fixed
+  // strings; the values go in as ? parameters.
+  const clauses: string[] = [];
+  const values: string[] = [];
+  if (filter?.studentId) {
+    clauses.push("studentId = ?");
+    values.push(filter.studentId);
+  }
+  if (filter?.courseId) {
+    clauses.push("courseId = ?");
+    values.push(filter.courseId);
+  }
+  const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
+  return getDb()
+    .prepare(`SELECT * FROM enrollments${where} ORDER BY rowid`)
+    .all(...values)
+    .map(toEnrollment);
 }
 
 /**
@@ -256,10 +286,12 @@ export function listEnrollments(filter?: EnrollmentFilter): Enrollment[] {
  * - Rule 6: a course with count > 0 cannot be deleted
  */
 export function countActiveEnrollments(courseId: string): number {
-  return enrollments.filter(
-    (enrollment) =>
-      enrollment.courseId === courseId && enrollment.status === "active",
-  ).length;
+  const row = getDb()
+    .prepare(
+      "SELECT COUNT(*) AS n FROM enrollments WHERE courseId = ? AND status = 'active'",
+    )
+    .get(courseId) as { n: number };
+  return Number(row.n);
 }
 
 /**
@@ -268,8 +300,10 @@ export function countActiveEnrollments(courseId: string): number {
  * service code.
  */
 export function resetStore(): void {
-  // Courses and students live in SQLite; enrollments are still an
-  // array until its migration task lands.
-  getDb().exec("DELETE FROM courses; DELETE FROM students;");
-  enrollments.length = 0;
+  // Enrollments go FIRST: with foreign keys on, an enrollment row
+  // pointing at a deleted student/course is illegal, so children are
+  // always cleared before their parents.
+  getDb().exec(
+    "DELETE FROM enrollments; DELETE FROM students; DELETE FROM courses;",
+  );
 }
