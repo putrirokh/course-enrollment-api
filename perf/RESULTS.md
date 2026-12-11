@@ -17,3 +17,6 @@ Raw numbers from every load scenario in this suite.
 | Date | Task | Scenario | VUs | Requests | p(95) ms | Throughput req/s | Failed | Notes |
 |------|------|----------|-----|----------|----------|------------------|--------|-------|
 | 2026-12-11 | 3.1 | GET /courses (baseline) | 5 | 127,607 | 5.5 | 1,215 | 0.00% | ramp 0-5 over 30s, hold 1m, down 15s; avg 2.98ms, max 37.5ms; 95 MB received |
+| 2026-12-11 | 3.2 | GET /students default page | 5 | 209,810 | 3.63 | 1,349 | 0.00% | 5,000-row table; avg 1.97ms; page+COUNT queries |
+| 2026-12-11 | 3.2 | GET /students limit=100 | 5 | 102,162 | 7.70 | 973 | 0.00% | same table; 1.2 GB received - big pages cost bandwidth |
+| 2026-12-11 | 3.2 | GET /students offset=4980 | 5 | 65,507 | 8.86 | 624 | 0.00% | last full page; OFFSET walks 4,980 rows first; avg 5.63ms |
