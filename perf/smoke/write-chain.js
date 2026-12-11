@@ -1,4 +1,5 @@
-// Task 1.5 - the master smoke test: one full trip through the WRITE path.
+// Task 1.5 / refactored onto the library in task 2.2 -
+// the master smoke test: one full trip through the WRITE path.
 //
 // The chain, per iteration:
 //   create course -> publish it -> create student -> enroll -> cancel
@@ -11,24 +12,28 @@
 //   rules 2+3+4: the first enrollment into a fresh published course
 //                with spare capacity is allowed (201, active)
 //   rule 5: cancelling succeeds and stamps cancelledAt; the seat frees
-// If this passes, the data design behind every Phase 3 write scenario
-// is correct - those scenarios are rearrangements of these exact steps.
 //
-// New tools in this script:
-//   group()             - names a block of requests so the summary
-//                         shows chapters (like the setup section did).
-//   Date.now() + __ITER - builds an email unique across runs AND
-//                         iterations; a duplicate email is a 409.
-//   chain guards        - if a step does not yield the id the next
-//                         step needs, we stop instead of 404ing for a
-//                         confusing reason (same idea as task 1.3).
+// Task 2.2: request plumbing (login, createCourse, updateCourse,
+// createStudent, enroll, cancelEnrollment, uniqueEmail) comes from
+// perf/lib/api.js. This script keeps what makes it a TEST: the checks,
+// the groups, and the publish step kept EXPLICIT rather than collapsed
+// into createPublishedCourse - hiding rule 2's mechanics would hide
+// the point of this script.
 //
-// Run: k6 run perf/smoke/write-chain.js   (API must be up on port 3000)
+// Run: k6 run perf/smoke/write-chain.js   (API must be up on the configured base URL)
 
-import http from "k6/http";
 import { check, group } from "k6";
 
-import { ADMIN_EMAIL, ADMIN_PASSWORD, BASE_URL } from "../lib/config.js";
+import {
+  cancelEnrollment,
+  createCourse,
+  createStudent,
+  enroll,
+  login,
+  uniqueEmail,
+  updateCourse,
+} from "../lib/api.js";
+import { ADMIN_EMAIL, ADMIN_PASSWORD } from "../lib/config.js";
 
 export const options = {
   vus: 1,
@@ -39,29 +44,14 @@ export const options = {
   },
 };
 
-// Configuration from perf/lib/config.js (task 2.1).
-const ADMIN = { email: ADMIN_EMAIL, password: ADMIN_PASSWORD };
-
-// Convenience: headers for a JSON request, optionally carrying the token.
-function jsonHeaders(token) {
-  const headers = { "Content-Type": "application/json" };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-  return { headers };
-}
-
+// Runs ONCE.
 export function setup() {
-  const login = http.post(
-    `${BASE_URL}/auth/login`,
-    JSON.stringify(ADMIN),
-    jsonHeaders(),
-  );
-  check(login, {
+  const response = login(ADMIN_EMAIL, ADMIN_PASSWORD);
+  check(response, {
     "setup login: status is 200": (r) => r.status === 200,
     "setup login: got an admin token": (r) => r.json("user.role") === "admin",
   });
-  return { token: login.json("token") };
+  return { token: response.json("token") };
 }
 
 export default function (data) {
@@ -70,15 +60,11 @@ export default function (data) {
   // --- 1. Create a course (201; always born a draft) -----------------
   let courseId;
   group("1. create course (admin only - rule 8)", () => {
-    const response = http.post(
-      `${BASE_URL}/courses`,
-      JSON.stringify({
-        title: `Perf chain course ${Date.now()}`,
-        capacity: 30,
-        description: "Created by the write-chain smoke test",
-      }),
-      jsonHeaders(token),
-    );
+    const response = createCourse(token, {
+      title: `Perf chain course ${Date.now()}`,
+      capacity: 30,
+      description: "Created by the write-chain smoke test",
+    });
     check(response, {
       "create course: status is 201": (r) => r.status === 201,
       "create course: starts as a draft (rule 2)": (r) => r.json("status") === "draft",
@@ -91,11 +77,7 @@ export default function (data) {
   // --- 2. Publish it (200; opens enrollment - rule 2) ----------------
   let published = false;
   group("2. publish the course (rule 2)", () => {
-    const response = http.patch(
-      `${BASE_URL}/courses/${courseId}`,
-      JSON.stringify({ status: "published" }),
-      jsonHeaders(token),
-    );
+    const response = updateCourse(token, courseId, { status: "published" });
     check(response, {
       "publish: status is 200": (r) => r.status === 200,
       "publish: course is now published": (r) => r.json("status") === "published",
@@ -107,12 +89,8 @@ export default function (data) {
   // --- 3. Create a student (201; unique email or 409) ----------------
   let studentId;
   group("3. create student (unique email)", () => {
-    const email = `smoke-${Date.now()}-${__ITER}@test.local`;
-    const response = http.post(
-      `${BASE_URL}/students`,
-      JSON.stringify({ name: "Perf Chain Student", email }),
-      jsonHeaders(),
-    );
+    const email = uniqueEmail("smoke");
+    const response = createStudent("Perf Chain Student", email);
     check(response, {
       "create student: status is 201": (r) => r.status === 201,
       "create student: email stored as sent": (r) => r.json("email") === email,
@@ -124,11 +102,7 @@ export default function (data) {
   // --- 4. Enroll (201; active) ---------------------------------------
   let enrollmentId;
   group("4. enroll (rules 2, 3 and 4, success side)", () => {
-    const response = http.post(
-      `${BASE_URL}/enrollments`,
-      JSON.stringify({ studentId, courseId }),
-      jsonHeaders(),
-    );
+    const response = enroll(studentId, courseId);
     check(response, {
       "enroll: status is 201": (r) => r.status === 201,
       "enroll: starts active": (r) => r.json("status") === "active",
@@ -140,11 +114,7 @@ export default function (data) {
 
   // --- 5. Cancel (200; one-way active -> cancelled, rule 5) ----------
   group("5. cancel (rule 5 - the seat frees up)", () => {
-    const response = http.post(
-      `${BASE_URL}/enrollments/${enrollmentId}/cancel`,
-      null,
-      jsonHeaders(),
-    );
+    const response = cancelEnrollment(enrollmentId);
     check(response, {
       "cancel: status is 200": (r) => r.status === 200,
       "cancel: status is cancelled": (r) => r.json("status") === "cancelled",
