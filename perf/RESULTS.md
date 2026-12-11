@@ -22,3 +22,5 @@ Raw numbers from every load scenario in this suite.
 | 2026-12-11 | 3.2 | GET /students offset=4980 | 5 | 65,507 | 8.86 | 624 | 0.00% | last full page; OFFSET walks 4,980 rows first; avg 5.63ms |
 | 2026-12-11 | 3.3 | POST /students (first attempt) | 5 | 16,214 | 45.87 | 154 | 0.93% | 152 dup-email 409s - test bug in uniqueEmail, fixed after; run kept for the record |
 | 2026-12-11 | 3.3 | POST /students (clean rerun) | 5 | 7,286 | 89.99 | 69 | 0.00% | avg 56.35ms; uniform ~2.3x slower than attempt 1 - ambient laptop variance, flag for findings; writes plateau near single-writer rate |
+| 2026-12-11 | 3.4 | enroll flow, fresh table (0-4.2k rows) | 5 | 8,311 | 69.58 | 39.5 flows/s | 0.00% | 2 requests per flow; all 409 sources designed out; iteration p95 140.21ms |
+| 2026-12-11 | 3.4 | enroll flow, grown table (4.2-7.9k rows) | 5 | 7,431 | 77.76 | 35.3 flows/s | 0.00% | same server, no reset; table ~1.9x bigger -> p95 +12%, throughput -11% - unindexed rule checks confirmed |
