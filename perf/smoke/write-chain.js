@@ -28,6 +28,8 @@
 import http from "k6/http";
 import { check, group } from "k6";
 
+import { ADMIN_EMAIL, ADMIN_PASSWORD, BASE_URL } from "../lib/config.js";
+
 export const options = {
   vus: 1,
   iterations: 5,
@@ -37,9 +39,8 @@ export const options = {
   },
 };
 
-// Still hardcoded on purpose - shared configuration arrives in task 2.1.
-const BASE = "http://localhost:3000";
-const ADMIN = { email: "admin@example.com", password: "admin123456" };
+// Configuration from perf/lib/config.js (task 2.1).
+const ADMIN = { email: ADMIN_EMAIL, password: ADMIN_PASSWORD };
 
 // Convenience: headers for a JSON request, optionally carrying the token.
 function jsonHeaders(token) {
@@ -52,7 +53,7 @@ function jsonHeaders(token) {
 
 export function setup() {
   const login = http.post(
-    `${BASE}/auth/login`,
+    `${BASE_URL}/auth/login`,
     JSON.stringify(ADMIN),
     jsonHeaders(),
   );
@@ -70,7 +71,7 @@ export default function (data) {
   let courseId;
   group("1. create course (admin only - rule 8)", () => {
     const response = http.post(
-      `${BASE}/courses`,
+      `${BASE_URL}/courses`,
       JSON.stringify({
         title: `Perf chain course ${Date.now()}`,
         capacity: 30,
@@ -91,7 +92,7 @@ export default function (data) {
   let published = false;
   group("2. publish the course (rule 2)", () => {
     const response = http.patch(
-      `${BASE}/courses/${courseId}`,
+      `${BASE_URL}/courses/${courseId}`,
       JSON.stringify({ status: "published" }),
       jsonHeaders(token),
     );
@@ -108,7 +109,7 @@ export default function (data) {
   group("3. create student (unique email)", () => {
     const email = `smoke-${Date.now()}-${__ITER}@test.local`;
     const response = http.post(
-      `${BASE}/students`,
+      `${BASE_URL}/students`,
       JSON.stringify({ name: "Perf Chain Student", email }),
       jsonHeaders(),
     );
@@ -124,7 +125,7 @@ export default function (data) {
   let enrollmentId;
   group("4. enroll (rules 2, 3 and 4, success side)", () => {
     const response = http.post(
-      `${BASE}/enrollments`,
+      `${BASE_URL}/enrollments`,
       JSON.stringify({ studentId, courseId }),
       jsonHeaders(),
     );
@@ -140,7 +141,7 @@ export default function (data) {
   // --- 5. Cancel (200; one-way active -> cancelled, rule 5) ----------
   group("5. cancel (rule 5 - the seat frees up)", () => {
     const response = http.post(
-      `${BASE}/enrollments/${enrollmentId}/cancel`,
+      `${BASE_URL}/enrollments/${enrollmentId}/cancel`,
       null,
       jsonHeaders(),
     );

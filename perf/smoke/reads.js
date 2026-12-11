@@ -17,6 +17,8 @@
 import http from "k6/http";
 import { check } from "k6";
 
+import { BASE_URL } from "../lib/config.js";
+
 export const options = {
   vus: 1,
   iterations: 5,
@@ -26,12 +28,11 @@ export const options = {
   },
 };
 
-// Still hardcoded on purpose - shared configuration arrives in task 2.1.
-const BASE = "http://localhost:3000";
+// Base URL comes from the shared configuration (task 2.1).
 
 export default function () {
   // --- 1. List courses ---------------------------------------------
-  const coursesPage = http.get(`${BASE}/courses`);
+  const coursesPage = http.get(`${BASE_URL}/courses`);
   check(coursesPage, {
     "courses: status is 200": (r) => r.status === 200,
     "courses: data is an array": (r) => Array.isArray(r.json("data")),
@@ -46,7 +47,7 @@ export default function () {
   if (!first) return;
 
   // --- 2. Fetch that exact course by id (the chained request) ------
-  const course = http.get(`${BASE}/courses/${first.id}`);
+  const course = http.get(`${BASE_URL}/courses/${first.id}`);
   check(course, {
     "course detail: status is 200": (r) => r.status === 200,
     "course detail: returned the course we asked for": (r) => r.json("id") === first.id,
@@ -57,7 +58,7 @@ export default function () {
   });
 
   // --- 3. List students ----------------------------------------------
-  const studentsPage = http.get(`${BASE}/students`);
+  const studentsPage = http.get(`${BASE_URL}/students`);
   check(studentsPage, {
     "students: status is 200": (r) => r.status === 200,
     "students: data is an array": (r) => Array.isArray(r.json("data")),
@@ -66,7 +67,7 @@ export default function () {
   });
 
   // --- 4. List enrollments with an explicit page size ----------------
-  const enrollmentsPage = http.get(`${BASE}/enrollments?limit=10`);
+  const enrollmentsPage = http.get(`${BASE_URL}/enrollments?limit=10`);
   check(enrollmentsPage, {
     "enrollments: status is 200": (r) => r.status === 200,
     "enrollments: data is an array": (r) => Array.isArray(r.json("data")),

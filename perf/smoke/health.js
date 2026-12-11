@@ -20,6 +20,8 @@
 import http from "k6/http";
 import { check } from "k6";
 
+import { BASE_URL } from "../lib/config.js";
+
 export const options = {
   vus: 1,
   iterations: 5,
@@ -33,7 +35,7 @@ export const options = {
 };
 
 export default function () {
-  const response = http.get("http://localhost:3000/health");
+  const response = http.get(`${BASE_URL}/health`);
 
   // Checks read like sentences: "status is 200", "body says ok".
   // Both must hold for a smoke test to mean anything: a fast 500

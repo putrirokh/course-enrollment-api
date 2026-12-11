@@ -21,6 +21,8 @@
 import http from "k6/http";
 import { check } from "k6";
 
+import { ADMIN_EMAIL, ADMIN_PASSWORD, BASE_URL } from "../lib/config.js";
+
 export const options = {
   vus: 1,
   iterations: 5,
@@ -30,20 +32,16 @@ export const options = {
   },
 };
 
-// Still hardcoded on purpose - shared configuration arrives in task 2.1.
-// These are the seeded admin credentials from the dev defaults
-// (ADMIN_EMAIL / ADMIN_PASSWORD in src/data/seed.ts).
-const BASE = "http://localhost:3000";
-const ADMIN = {
-  email: "admin@example.com",
-  password: "admin123456",
-};
+// Configuration from perf/lib/config.js (task 2.1): the base URL and
+// the seeded admin credentials, each overridable via the k6
+// environment (BASE_URL, ADMIN_EMAIL, ADMIN_PASSWORD).
+const ADMIN = { email: ADMIN_EMAIL, password: ADMIN_PASSWORD };
 
 // Runs ONCE. If this login fails (admin not seeded? wrong database?),
 // the token comes back undefined and every iteration below 401s -
 // so the run fails loudly, which is exactly what we want in a smoke test.
 export function setup() {
-  const response = http.post(`${BASE}/auth/login`, JSON.stringify(ADMIN), {
+  const response = http.post(`${BASE_URL}/auth/login`, JSON.stringify(ADMIN), {
     headers: { "Content-Type": "application/json" },
   });
   check(response, {
@@ -57,7 +55,7 @@ export function setup() {
 
 // Runs per iteration; data is setup()'s return value.
 export default function (data) {
-  const me = http.get(`${BASE}/auth/me`, {
+  const me = http.get(`${BASE_URL}/auth/me`, {
     headers: { Authorization: `Bearer ${data.token}` },
   });
   check(me, {
