@@ -12,8 +12,10 @@
 //                we call this performance acceptable?
 //
 // p(95) means: 95 percent of requests were faster than this value.
-// We assert p(95) < 500 milliseconds - generous on purpose; task 4.2
-// replaces these guesses with numbers measured from real baselines.
+// Task 4.2 replaced the early guess with a deliberate 250 ms tripwire:
+// smoke tests gate availability (something answers, correctly and
+// fast), not performance budgets - the register in perf/RESULTS.md
+// holds every derivation.
 //
 // Run: k6 run perf/smoke/health.js
 
@@ -26,11 +28,16 @@ export const options = {
   vus: 1,
   iterations: 5,
   thresholds: {
-    // Reliability: fewer than 1 in 100 requests may fail (a non-2xx
-    // response or a connection error counts as failed).
+    // Task 4.2 - real thresholds. Policy: budget = 1.5x the worst
+    // recorded p(95), with the measured ~2.3x ambient-variance factor
+    // folded in where only one run exists. Smoke tests use two tripwire
+    // tiers instead of per-scenario budgets: 250 ms for reads-only,
+    // 750 ms when a login (scrypt) is in the run. This is reads-only.
     http_req_failed: ["rate<0.01"],
-    // Speed: 95 percent of requests must finish in under 500 ms.
-    http_req_duration: ["p(95)<500"],
+    http_req_duration: ["p(95)<250"],
+    // Gate correctness too: a fast 500 with an error body must fail
+    // the run, not just the check counter.
+    checks: ["rate>0.99"],
   },
 };
 

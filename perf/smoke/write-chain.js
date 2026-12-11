@@ -39,8 +39,13 @@ export const options = {
   vus: 1,
   iterations: 5,
   thresholds: {
+    // Task 4.2 - real thresholds (policy and register: perf/RESULTS.md).
+    // Login-touching smoke: 750 ms tier - the single setup login is
+    // usually this run's slowest request, so the budget absorbs the
+    // scrypt tail (206 ms worst recorded x 2.3 x 1.5 = 711 -> 750).
     http_req_failed: ["rate<0.01"],
-    http_req_duration: ["p(95)<500"],
+    http_req_duration: ["p(95)<750"],
+    checks: ["rate>0.99"],
   },
 };
 

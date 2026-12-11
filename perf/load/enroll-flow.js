@@ -39,8 +39,13 @@ export const options = {
     { duration: "15s", target: 0 },
   ],
   thresholds: {
+    // Task 4.2 - real thresholds (policy and register: perf/RESULTS.md).
+    // Two runs recorded; the grown-table run is the worst AND already
+    // includes the table-growth effect, so no extra variance factor:
+    // p(95) 77.76 ms x 1.5 headroom = 117 -> 120.
     http_req_failed: ["rate<0.01"],
-    http_req_duration: ["p(95)<500"],
+    http_req_duration: ["p(95)<120"],
+    checks: ["rate>0.99"],
   },
 };
 

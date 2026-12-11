@@ -20,9 +20,9 @@
 // One endpoint only (GET /courses), on purpose: blend endpoints and
 // the numbers describe nothing. Phase 3 adds one scenario per behavior.
 //
-// The thresholds stay placeholder-generous: today's goal is
-// measurement, not pass/fail. Task 4.2 sets real thresholds from
-// these measured baselines.
+// Task 4.2 turned this recorded baseline into the TIGHTEST gate in the
+// suite - this scenario is the yardstick, so its budget is deliberately
+// snug (derivation in the register in perf/RESULTS.md).
 //
 // Run: k6 run perf/load/reads-baseline.js   (API must be up; fresh perf DB)
 
@@ -38,8 +38,13 @@ export const options = {
     { duration: "15s", target: 0 },
   ],
   thresholds: {
+    // Task 4.2 - the yardstick gets the tightest gate. One recorded run
+    // (3.1: p(95) 5.5 ms) x 2.3 ambient variance x 1.5 headroom = 19,
+    // rounded up to 20. On a slow machine day this can trip - rerun
+    // before diagnosing; that is the documented caveat, not a bug.
     http_req_failed: ["rate<0.01"],
-    http_req_duration: ["p(95)<500"],
+    http_req_duration: ["p(95)<20"],
+    checks: ["rate>0.99"],
   },
 };
 

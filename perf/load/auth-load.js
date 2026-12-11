@@ -46,8 +46,19 @@ export const options = {
     { duration: "15s", target: 0 },
   ],
   thresholds: {
+    // Task 4.2 - real thresholds (policy and register: perf/RESULTS.md).
+    // TWO gates, because this endpoint is CPU-bound and its latency
+    // measures QUEUEING, not cost per login:
+    //   duration - worst recorded p(95) 819.28 ms (5 VUs, all queued
+    //     behind one core) x 1.5 headroom = 1229 -> 1250;
+    //   throughput floor - at least 5 logins/s must survive (recorded:
+    //     6.95/s at 5 VUs, 8.21/s at 1 VU). If scrypt ever gets more
+    //     expensive, this trips FIRST - and it trips no matter how many
+    //     users are thrown at it. That is the point.
     http_req_failed: ["rate<0.01"],
-    http_req_duration: ["p(95)<500"],
+    http_req_duration: ["p(95)<1250"],
+    iterations: ["rate>5"],
+    checks: ["rate>0.99"],
   },
 };
 

@@ -50,8 +50,14 @@ export const options = {
     { duration: "15s", target: 0 },
   ],
   thresholds: {
+    // Task 4.2 - real thresholds (policy and register: perf/RESULTS.md).
+    // One budget serves all three variants, sized for the worst: the
+    // deep page recorded p(95) 8.86 ms x 2.3 ambient variance x 1.5
+    // headroom = 30.6 -> 35. The default variant passes with ~10x
+    // headroom; the big page sits between.
     http_req_failed: ["rate<0.01"],
-    http_req_duration: ["p(95)<500"],
+    http_req_duration: ["p(95)<35"],
+    checks: ["rate>0.99"],
   },
 };
 

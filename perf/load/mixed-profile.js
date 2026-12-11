@@ -24,11 +24,11 @@
 // The thresholds are per-ENDPOINT on purpose: reads must stay fast even
 // while writes churn the tables beneath them. 50ms is roughly 9x the
 // measured read baseline (5.5ms p95 in task 3.1), so the budget trips
-// only if reads genuinely regress. Writes carry wide 200ms watch-budgets
-// - partly so their per-endpoint stats get EXPORTED at all (v0.50 only
-// exports sub-metrics that have thresholds - the first run of this
-// scenario proved it), partly as an observation line. Task 4.2 replaces
-// every number here with a deliberate threshold from measured baselines.
+// only if reads genuinely regress. Writes carry 90ms budgets - sized in
+// task 4.2 from the recorded runs (register in perf/RESULTS.md), which
+// also keep their per-endpoint stats EXPORTED (v0.50 only exports
+// sub-metrics that have thresholds - the first run of this scenario
+// proved it).
 //
 // Honest caveats, written down before the run:
 //   - Iteration picks are 80/15/5, but the REQUEST mix is not: an
@@ -65,14 +65,18 @@ export const options = {
   ],
   thresholds: {
     http_req_failed: ["rate<0.01"],
-    // Per-endpoint read budgets (see header note).
-    "http_req_duration{endpoint:courses-list}": ["p(95)<50"],
-    "http_req_duration{endpoint:courses-detail}": ["p(95)<50"],
-    "http_req_duration{endpoint:students-list}": ["p(95)<50"],
-    // Write watch-budgets: wide observation lines, and the price of
-    // having their per-endpoint stats exported at all (see header note).
-    "http_req_duration{endpoint:students-create}": ["p(95)<200"],
-    "http_req_duration{endpoint:enroll}": ["p(95)<200"],
+    // Task 4.2 - real per-endpoint budgets (register: perf/RESULTS.md).
+    // Reads: worst recorded across both runs is 27.66 ms (exploratory
+    // run, students-list) x 1.5 = 41.5 -> 45. Writes: effectively one
+    // run of write data (25.66 ms) -> x 2.3 ambient variance x 1.5
+    // = 88.5 -> 90. The write budgets double as the price of having
+    // their stats exported at all (see header note).
+    "http_req_duration{endpoint:courses-list}": ["p(95)<45"],
+    "http_req_duration{endpoint:courses-detail}": ["p(95)<45"],
+    "http_req_duration{endpoint:students-list}": ["p(95)<45"],
+    "http_req_duration{endpoint:students-create}": ["p(95)<90"],
+    "http_req_duration{endpoint:enroll}": ["p(95)<90"],
+    checks: ["rate>0.99"],
   },
 };
 

@@ -23,8 +23,12 @@ export const options = {
   vus: 1,
   iterations: 5,
   thresholds: {
+    // Task 4.2 - real thresholds (policy and register: perf/RESULTS.md).
+    // Reads-only smoke: 250 ms tripwire tier; failures below 1 percent;
+    // correctness gates the run, not just the check counter.
     http_req_failed: ["rate<0.01"],
-    http_req_duration: ["p(95)<500"],
+    http_req_duration: ["p(95)<250"],
+    checks: ["rate>0.99"],
   },
 };
 

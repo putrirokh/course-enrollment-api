@@ -14,6 +14,53 @@ Raw numbers from every load scenario in this suite.
 - "Failed" is k6's http_req_failed rate: non-2xx/3xx responses or
   connection errors.
 
+## Threshold register (task 4.2)
+
+Every gate in the suite is DERIVED from the rows below, not guessed.
+The policy, in four rules:
+
+1. `http_req_failed < 1%` everywhere. Every scenario is designed so
+   that all of its requests SHOULD succeed - duplicate emails are
+   engineered out by `uniqueEmail()`, and the load scenarios design out
+   every enrollment rejection (rules 2-4). THE 409 POLICY: a 4xx in
+   these scenarios is a test-design bug or an API regression, so it
+   fails the run. If a future scenario deliberately tests rejection
+   paths (e.g. re-enrolling a cancelled enrollment), it must assert the
+   expected 409 with explicit checks (`r.status === 409`) and NOT count
+   it in http_req_failed - expected rejections must never masquerade
+   as failures.
+2. `checks > 99%` wherever checks exist: correctness gates the run,
+   not just the transport. A fast wrong answer must fail.
+3. Duration budget = `1.5 x worst recorded p(95)`, rounded up. Where
+   only ONE run exists, the ambient-variance factor measured in task
+   3.3 (~2.3x between runs) is folded in first: `1.5 x 2.3 x recorded`.
+   On a slow machine day a snug gate can trip - rerun before
+   diagnosing.
+4. Smoke tests use two tripwire tiers instead of per-scenario budgets:
+   250 ms (reads-only) and 750 ms (any run containing a login - scrypt's
+   worst recorded single login is 206 ms).
+
+| Scenario | Duration budget | Derivation | Extra gates |
+|----------|-----------------|------------|-------------|
+| smoke/health.js | p(95) < 250ms | reads-only tripwire tier | checks > 99% |
+| smoke/reads.js | p(95) < 250ms | reads-only tripwire tier | checks > 99% |
+| smoke/auth.js | p(95) < 750ms | login tier: 206ms worst x 2.3 x 1.5 = 711 | checks > 99% |
+| smoke/write-chain.js | p(95) < 750ms | login tier (one setup login per run) | checks > 99% |
+| load/reads-baseline.js | p(95) < 20ms | 5.5 (3.1, single run) x 2.3 x 1.5 = 19 | checks > 99% |
+| load/pagination.js | p(95) < 35ms | 8.86 deep (3.2, single day) x 2.3 x 1.5 = 30.6 | checks > 99% |
+| load/students-write.js | p(95) < 140ms | 89.99 (3.3 slow-day clean run) x 1.5 = 135 | checks > 99% |
+| load/enroll-flow.js | p(95) < 120ms | 77.76 (3.4 grown table) x 1.5 = 117 | checks > 99% |
+| load/auth-load.js | p(95) < 1250ms | 819.28 (3.5, 5 VUs - latency is queueing) x 1.5 = 1229 | iterations rate > 5/s; checks > 99% |
+| load/mixed-profile.js | reads p(95) < 45ms | 27.66 (4.1 exploratory, worst read) x 1.5 = 41.5 | checks > 99% |
+| load/mixed-profile.js | writes p(95) < 90ms | 25.66 (4.1 official, single run of write data) x 2.3 x 1.5 = 88.5 | checks > 99% |
+
+The auth-load throughput floor deserves its note: at least 5 logins/s
+must survive regardless of the VU count. Recorded 6.95/s at 5 VUs and
+8.21/s at 1 VU. If scrypt's cost ever rises (or the endpoint regresses),
+this trips first - and it trips no matter how many users are thrown at
+the problem, which is exactly the property a CPU-bound endpoint needs
+from a gate.
+
 | Date | Task | Scenario | VUs | Requests | p(95) ms | Throughput req/s | Failed | Notes |
 |------|------|----------|-----|----------|----------|------------------|--------|-------|
 | 2026-12-11 | 3.1 | GET /courses (baseline) | 5 | 127,607 | 5.5 | 1,215 | 0.00% | ramp 0-5 over 30s, hold 1m, down 15s; avg 2.98ms, max 37.5ms; 95 MB received |

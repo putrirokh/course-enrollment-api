@@ -30,8 +30,13 @@ export const options = {
   vus: 1,
   iterations: 5,
   thresholds: {
+    // Task 4.2 - real thresholds (policy and register: perf/RESULTS.md).
+    // Login-touching smoke: 750 ms tier = worst recorded single login
+    // 206 ms x 2.3 ambient variance x 1.5 headroom = 711 -> 750. With
+    // only ~6 requests per run, that one login IS the p(95).
     http_req_failed: ["rate<0.01"],
-    http_req_duration: ["p(95)<500"],
+    http_req_duration: ["p(95)<750"],
+    checks: ["rate>0.99"],
   },
 };
 
