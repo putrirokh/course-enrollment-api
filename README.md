@@ -31,6 +31,7 @@ Version 2 adds SQLite persistence, authentication with roles, and pagination.
   `scrypt` (no auth libraries, new in v2)
 - **Mocha + Chai + Axios** - automated tests (unit and integration)
 - **Mochawesome** - HTML test reports
+- **Grafana k6** - the performance suite in `perf/` (smoke + load, see below)
 - **GitHub Actions** - typecheck + full test suite on every push (Node 22 & 24)
 
 ## Requirements
@@ -226,6 +227,27 @@ exactly one place, so they are easy to find and hard to bypass.
 - `npm run test:report` produces an HTML report of the full run.
 - CI runs `npm run typecheck` + the full suite on Node 22 and Node 24 for
   every push and pull request (badge at the top).
+
+## Performance testing (Grafana k6)
+
+The repo also carries a full [k6 performance suite](perf/README.md) -
+smoke tests for after any change, six load scenarios, and a results log
+where every recorded run keeps its numbers:
+
+- **Run it:** `.\perf\reset-db.ps1`, start the server with
+  `$env:DB_PATH = "perf.sqlite3"`, then `k6 run perf/load/reads-baseline.js`.
+  Exit code 0 means every threshold held.
+- **The numbers:** [perf/RESULTS.md](perf/RESULTS.md) is the chronological
+  log, one row per recorded run - and its threshold register derives every
+  pass/fail gate from measured baselines rather than guesses.
+- **The findings:** [perf/FINDINGS.md](perf/FINDINGS.md) tells the four
+  stories the measurements uncovered: a login costs ~150 GETs of scrypt
+  work; one synchronous SQLite connection means one writer (reads run
+  3.5x slower inside a mixed workload than alone); unindexed rule checks
+  turn table growth into latency (reproduced across two protocols); and
+  OFFSET pagination makes a deep page 2.4x slower at half the throughput.
+  Those numbers are why cursor pagination and rate limiting sit on the
+  v3 list below.
 
 ## Ideas for version 3
 
