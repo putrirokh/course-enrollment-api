@@ -1,0 +1,10 @@
+# Everything exported into this folder (k6 summary JSON files) is run
+# data, not code - the same reasoning as the root .gitignore's rules
+# for mochawesome-report/ and *.sqlite3*.
+#
+# The two lines below are a standard git trick:
+#   *            - ignore every file that appears here
+#   !.gitignore  - EXCEPT this file, whose presence keeps the folder
+#                  itself tracked in git even when it is empty.
+*
+!.gitignore
