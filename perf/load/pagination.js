@@ -34,6 +34,7 @@ import { check } from "k6";
 
 import { createStudent } from "../lib/api.js";
 import { BASE_URL } from "../lib/config.js";
+import { saveSummary } from "../lib/summary.js";
 
 const VARIANT = __ENV.VARIANT || "default";
 const FILLER_TARGET = Number(__ENV.FILLER_STUDENTS || "5000");
@@ -123,4 +124,13 @@ export default function () {
       "deep: full page returned (20 rows)": (r) => r.json("data").length === 20,
     });
   }
+}
+
+// --- Task 4.3: evidence export -------------------------------------
+// k6 calls handleSummary ONCE at the end of the run. lib/summary.js
+// saves the full metrics to perf/results/ and prints a compact report
+// in place of the default summary. The variant is part of the file
+// name so three runs of this script produce three distinct artifacts.
+export function handleSummary(data) {
+  return saveSummary(data, `load-pagination-${VARIANT}`);
 }

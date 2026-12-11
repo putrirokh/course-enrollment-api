@@ -31,6 +31,7 @@ import {
   uniqueEmail,
 } from "../lib/api.js";
 import { ADMIN_EMAIL, ADMIN_PASSWORD } from "../lib/config.js";
+import { saveSummary } from "../lib/summary.js";
 
 export const options = {
   stages: [
@@ -90,4 +91,13 @@ export default function (data) {
     "enroll: status is 201": (r) => r.status === 201,
     "enroll: starts active": (r) => r.json("status") === "active",
   });
+}
+
+// --- Task 4.3: evidence export -------------------------------------
+// k6 calls handleSummary ONCE at the end of the run. lib/summary.js
+// saves the full metrics to perf/results/ and prints a compact report
+// in place of the default summary. With one JSON per run, the 2-run
+// protocol in this file's header becomes input for perf/compare.js.
+export function handleSummary(data) {
+  return saveSummary(data, "load-enroll-flow");
 }

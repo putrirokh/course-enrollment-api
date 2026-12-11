@@ -35,6 +35,7 @@ import { check } from "k6";
 
 import { login } from "../lib/api.js";
 import { ADMIN_EMAIL, ADMIN_PASSWORD } from "../lib/config.js";
+import { saveSummary } from "../lib/summary.js";
 
 // Concurrency comes from the environment so one script serves both runs.
 const VUS = Number(__ENV.VUS || "5");
@@ -68,4 +69,13 @@ export default function () {
     "login: status is 200": (r) => r.status === 200,
     "login: got a token": (r) => typeof r.json("token") === "string",
   });
+}
+
+// --- Task 4.3: evidence export -------------------------------------
+// k6 calls handleSummary ONCE at the end of the run. lib/summary.js
+// saves the full metrics to perf/results/ and prints a compact report
+// in place of the default summary. The VU count is part of the file
+// name so the 5-VU and 1-VU runs stay distinct artifacts.
+export function handleSummary(data) {
+  return saveSummary(data, `load-auth-load-vus${VUS}`);
 }
