@@ -1,0 +1,52 @@
+// Task 3.1 - the first LOAD test: the baseline for read performance.
+//
+// SMOKE tests asked "does it work?". LOAD tests ask "how WELL does it
+// work under pressure?" - and this scenario produces the yardstick
+// every later scenario is compared against.
+//
+// The profile: stages. Each stage says "move the virtual-user count
+// toward TARGET over DURATION":
+//   0 -> 5 users over 30s  (the ramp: watch latency as pressure grows)
+//   hold 5 users for 1m    (the plateau: the steady-state numbers)
+//   5 -> 0 users over 15s  (the ramp-down)
+//
+// The single most important idea in this script: stages shape only the
+// NUMBER OF USERS. Each user then loops the default function as fast
+// as the server allows - nobody tells them to slow down. This is the
+// standard "closed model" of load testing: pressure comes from
+// concurrent users, and throughput is an OUTPUT we measure, not an
+// input we choose.
+//
+// One endpoint only (GET /courses), on purpose: blend endpoints and
+// the numbers describe nothing. Phase 3 adds one scenario per behavior.
+//
+// The thresholds stay placeholder-generous: today's goal is
+// measurement, not pass/fail. Task 4.2 sets real thresholds from
+// these measured baselines.
+//
+// Run: k6 run perf/load/reads-baseline.js   (API must be up; fresh perf DB)
+
+import http from "k6/http";
+import { check } from "k6";
+
+import { BASE_URL } from "../lib/config.js";
+
+export const options = {
+  stages: [
+    { duration: "30s", target: 5 },
+    { duration: "1m", target: 5 },
+    { duration: "15s", target: 0 },
+  ],
+  thresholds: {
+    http_req_failed: ["rate<0.01"],
+    http_req_duration: ["p(95)<500"],
+  },
+};
+
+export default function () {
+  const response = http.get(`${BASE_URL}/courses`);
+  check(response, {
+    "courses: status is 200": (r) => r.status === 200,
+    "courses: data is an array": (r) => Array.isArray(r.json("data")),
+  });
+}
