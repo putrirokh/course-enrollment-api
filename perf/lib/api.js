@@ -28,13 +28,19 @@ import { scenario as k6Scenario } from "k6/execution";
 
 import { BASE_URL } from "./config.js";
 
-// Headers for a JSON request, optionally carrying a bearer token.
-function jsonHeaders(token) {
+// Headers for a JSON request, optionally carrying a bearer token and -
+// new in task 4.1 - optional TAGS: k6 key-value labels attached to each
+// request, e.g. { endpoint: "students-create" }. Tags are how ONE mixed
+// scenario reports per-endpoint latency breakdowns (summary lines like
+// http_req_duration{endpoint:...}) instead of a blended average that
+// can hide a slow operation. Existing callers pass no tags and are
+// untouched: the parameter is optional and defaults to nothing.
+function jsonHeaders(token, tags) {
   const headers = { "Content-Type": "application/json" };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
-  return { headers };
+  return tags ? { headers, tags } : { headers };
 }
 
 // ---- Auth --------------------------------------------------------------
@@ -88,16 +94,21 @@ export function createPublishedCourse(token, course) {
 // ---- Students & enrollments ------------------------------------------------
 
 // POST /students - email MUST be unique or the API answers 409.
-export function createStudent(name, email) {
-  return http.post(`${BASE_URL}/students`, JSON.stringify({ name, email }), jsonHeaders());
+// Optional tags parameter (task 4.1) - see jsonHeaders above.
+export function createStudent(name, email, tags) {
+  return http.post(
+    `${BASE_URL}/students`,
+    JSON.stringify({ name, email }),
+    jsonHeaders(undefined, tags),
+  );
 }
 
 // POST /enrollments - rules 2-4 decide; success is a 201, active.
-export function enroll(studentId, courseId) {
+export function enroll(studentId, courseId, tags) {
   return http.post(
     `${BASE_URL}/enrollments`,
     JSON.stringify({ studentId, courseId }),
-    jsonHeaders(),
+    jsonHeaders(undefined, tags),
   );
 }
 
