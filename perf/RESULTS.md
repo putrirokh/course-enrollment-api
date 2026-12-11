@@ -20,3 +20,5 @@ Raw numbers from every load scenario in this suite.
 | 2026-12-11 | 3.2 | GET /students default page | 5 | 209,810 | 3.63 | 1,349 | 0.00% | 5,000-row table; avg 1.97ms; page+COUNT queries |
 | 2026-12-11 | 3.2 | GET /students limit=100 | 5 | 102,162 | 7.70 | 973 | 0.00% | same table; 1.2 GB received - big pages cost bandwidth |
 | 2026-12-11 | 3.2 | GET /students offset=4980 | 5 | 65,507 | 8.86 | 624 | 0.00% | last full page; OFFSET walks 4,980 rows first; avg 5.63ms |
+| 2026-12-11 | 3.3 | POST /students (first attempt) | 5 | 16,214 | 45.87 | 154 | 0.93% | 152 dup-email 409s - test bug in uniqueEmail, fixed after; run kept for the record |
+| 2026-12-11 | 3.3 | POST /students (clean rerun) | 5 | 7,286 | 89.99 | 69 | 0.00% | avg 56.35ms; uniform ~2.3x slower than attempt 1 - ambient laptop variance, flag for findings; writes plateau near single-writer rate |

@@ -21,7 +21,10 @@
 // ingredients for unique-per-request data.
 
 import http from "k6/http";
-import { __ITER, __VU } from "k6";
+// The execution metrics live in their OWN module, k6/execution - not in
+// the core "k6" module. Importing a missing named export from "k6"
+// binds undefined SILENTLY (no import error - attempt 2's lesson).
+import { scenario as k6Scenario } from "k6/execution";
 
 import { BASE_URL } from "./config.js";
 
@@ -105,10 +108,29 @@ export function cancelEnrollment(enrollmentId) {
 
 // ---- Data helpers ----------------------------------------------------------
 
-// An email that can never collide: Date.now() separates runs (the perf
-// database persists between them), __VU and __ITER separate users and
-// iterations inside one run. Always create students through this - the
-// duplicate-email rule turns a reused email into a 409.
+// An email that can never collide - a promise this file had to EARN.
+// History: v1 used Date.now() + __VU + __ITER, and task 3.3's load run
+// caught 152 duplicate-email 409s - k6 reuses VU slot numbers across
+// stage transitions (with __ITER restarting at 0) and the Windows clock
+// repeats within its ~15ms tick. v2 reached for execution.scenario in
+// the wrong module and shipped a silently-undefined binding (see the
+// import comment above); v3, final: read iterationInTest from
+// k6/execution - a counter that increments once per iteration across
+// the WHOLE run and never resets - with a random 10^12 fallback for
+// init/setup contexts or older builds (collision odds per run: about
+// 1 in 10,000; Date.now() still separates runs, since the perf
+// database persists between them). A reused email is an instant 409,
+// so this helper stays boring-proof.
 export function uniqueEmail(prefix) {
-  return `${prefix}-${Date.now()}-vu${__VU}-it${__ITER}@test.local`;
+  let uniquePart = Math.floor(Math.random() * 1e12);
+  try {
+    const iteration = k6Scenario.iterationInTest;
+    if (typeof iteration === "number") {
+      uniquePart = iteration;
+    }
+  } catch (_err) {
+    // Reading execution metrics outside an iteration (init/setup) is
+    // not allowed - the random fallback stands.
+  }
+  return `${prefix}-${Date.now()}-${uniquePart}@test.local`;
 }
